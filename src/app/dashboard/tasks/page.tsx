@@ -1,44 +1,65 @@
+
 "use client";
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import TaskTable from '@/components/task-table';
-import { mockTasks } from '@/lib/mock-data';
 import type { Task, TaskStatus, TaskPriority } from '@/lib/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAuth } from '@/hooks/use-auth';
 import { useRouter } from 'next/navigation';
+import { collection, query, onSnapshot, where, QueryConstraint } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
 
 export default function AllTasksPage() {
     const { user } = useAuth();
     const router = useRouter();
-    const [tasks] = useState<Task[]>(mockTasks);
+    const [tasks, setTasks] = useState<Task[]>([]);
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState<TaskStatus | 'all'>('all');
     const [priorityFilter, setPriorityFilter] = useState<TaskPriority | 'all'>('all');
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        if (user?.role !== 'admin') {
+            return;
+        }
+        setLoading(true);
+
+        const constraints: QueryConstraint[] = [];
+        if (statusFilter !== 'all') {
+            constraints.push(where('status', '==', statusFilter));
+        }
+        if (priorityFilter !== 'all') {
+            constraints.push(where('priority', '==', priorityFilter));
+        }
+
+        const q = query(collection(db, "tasks"), ...constraints);
+
+        const unsubscribe = onSnapshot(q, (snapshot) => {
+            let tasksData = snapshot.docs.map(doc => ({ ...doc.data(), taskId: doc.id } as Task));
+            
+            if (searchTerm) {
+                 tasksData = tasksData.filter(task => 
+                    task.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                    task.client?.name?.toLowerCase().includes(searchTerm.toLowerCase())
+                );
+            }
+
+            setTasks(tasksData);
+            setLoading(false);
+        });
+
+        return () => unsubscribe();
+    }, [user, searchTerm, statusFilter, priorityFilter]);
 
     if (user?.role !== 'admin') {
-      // Or show an unauthorized message
       if (typeof window !== 'undefined') {
         router.push('/dashboard');
       }
       return null;
     }
-
-    const filteredTasks = useMemo(() => {
-        return tasks.filter(task => {
-            const matchesSearch = searchTerm === '' || 
-                task.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                task.client?.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                task.client?.phone?.includes(searchTerm);
-
-            const matchesStatus = statusFilter === 'all' || task.status === statusFilter;
-            const matchesPriority = priorityFilter === 'all' || task.priority === priorityFilter;
-
-            return matchesSearch && matchesStatus && matchesPriority;
-        });
-    }, [tasks, searchTerm, statusFilter, priorityFilter]);
 
     return (
         <div className="space-y-4">
@@ -81,7 +102,7 @@ export default function AllTasksPage() {
                     </div>
                 </CardHeader>
                 <CardContent>
-                    <TaskTable tasks={filteredTasks} />
+                    <TaskTable tasks={tasks} loading={loading} />
                 </CardContent>
             </Card>
         </div>

@@ -1,3 +1,4 @@
+
 "use client";
 
 import {
@@ -11,11 +12,14 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import type { Task, TaskPriority, TaskStatus } from "@/lib/types";
-import { mockUsers } from "@/lib/mock-data";
+import type { Task, TaskPriority, TaskStatus, User } from "@/lib/types";
 import { format } from 'date-fns';
 import { cn } from "@/lib/utils";
-import { ChevronUp, ArrowUp, AlertCircle, ChevronsUp, Shield, User, Brush } from 'lucide-react';
+import { ChevronUp, ArrowUp, AlertCircle, ChevronsUp, Shield, User as UserIcon, Brush } from 'lucide-react';
+import { useEffect, useState } from "react";
+import { collection, getDocs, doc, getDoc } from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import { Skeleton } from "./ui/skeleton";
 
 
 const priorityIcons: Record<TaskPriority, React.ReactNode> = {
@@ -34,16 +38,27 @@ const statusColors: Record<TaskStatus, string> = {
 }
 
 const roleIcons = {
-    moderator: <User className="h-3 w-3" />,
+    moderator: <UserIcon className="h-3 w-3" />,
     designer: <Brush className="h-3 w-3" />,
     admin: <Shield className="h-3 w-3" />,
-    client: <User className="h-3 w-3" />,
+    client: <UserIcon className="h-3 w-3" />,
 }
 
 const UserAvatar = ({ uid }: { uid: string | null | undefined }) => {
-    if (!uid) return null;
-    const user = mockUsers.find(u => u.uid === uid);
-    if (!user) return null;
+    const [user, setUser] = useState<User | null>(null);
+
+    useEffect(() => {
+        if (!uid) return;
+        const fetchUser = async () => {
+            const userDoc = await getDoc(doc(db, "users", uid));
+            if (userDoc.exists()) {
+                setUser(userDoc.data() as User);
+            }
+        };
+        fetchUser();
+    }, [uid]);
+
+    if (!user) return <Avatar className="h-6 w-6 border-2 border-background"><Skeleton className="h-full w-full rounded-full" /></Avatar>;
 
     const getInitials = (name?: string) => {
         if (!name) return '?';
@@ -55,13 +70,13 @@ const UserAvatar = ({ uid }: { uid: string | null | undefined }) => {
             <Tooltip>
                 <TooltipTrigger>
                     <Avatar className="h-6 w-6 border-2 border-background">
-                         <AvatarImage src={user.photoURL} alt={user.displayName} data-ai-hint="user avatar" />
+                         <AvatarImage src={user.photoURL ?? ''} alt={user.displayName ?? ''} data-ai-hint="user avatar" />
                         <AvatarFallback className="text-xs">{getInitials(user.displayName)}</AvatarFallback>
                     </Avatar>
                 </TooltipTrigger>
                 <TooltipContent>
                     <div className="flex items-center gap-2">
-                        {roleIcons[user.role]}
+                        {user.role && roleIcons[user.role]}
                         <p>{user.displayName}</p>
                     </div>
                 </TooltipContent>
@@ -70,10 +85,25 @@ const UserAvatar = ({ uid }: { uid: string | null | undefined }) => {
     );
 };
 
-export default function TaskTable({ tasks }: { tasks: Task[] }) {
+export default function TaskTable({ tasks, loading }: { tasks: Task[], loading?: boolean }) {
+    if (loading) {
+        return (
+            <div className="space-y-2">
+                {[...Array(5)].map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}
+            </div>
+        )
+    }
+
     if (tasks.length === 0) {
         return <div className="text-center text-muted-foreground py-8">No tasks found.</div>
     }
+
+    const formatDate = (date: any) => {
+        if (!date) return 'N/A';
+        const d = date.toDate ? date.toDate() : new Date(date);
+        return format(d, 'MMM d, yyyy');
+    }
+
   return (
     <Table>
       <TableHeader>
@@ -98,12 +128,12 @@ export default function TaskTable({ tasks }: { tasks: Task[] }) {
             </TableCell>
             <TableCell className="font-medium">{task.title}</TableCell>
             <TableCell className="hidden md:table-cell">
-              <Badge variant="outline" className={cn("border", statusColors[task.status])}>
+              <Badge variant="outline" className={cn("border capitalize", statusColors[task.status])}>
                 {task.status.replace(/_/g, ' ')}
               </Badge>
             </TableCell>
             <TableCell className="hidden lg:table-cell">
-                {task.dueDate ? format(task.dueDate, 'MMM d, yyyy') : 'N/A'}
+                {formatDate(task.dueDate)}
             </TableCell>
             <TableCell className="text-right">
               <div className="flex items-center justify-end -space-x-2">

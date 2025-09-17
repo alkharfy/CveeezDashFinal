@@ -1,3 +1,4 @@
+
 "use client";
 
 import {
@@ -25,8 +26,8 @@ export default function UserNav() {
 
   if (!user) return null;
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    await logout();
     router.push('/login');
   };
 
@@ -40,7 +41,7 @@ export default function UserNav() {
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" className="relative h-8 w-8 rounded-full">
           <Avatar className="h-9 w-9">
-            <AvatarImage src={user.photoURL} alt={user.displayName ?? 'User'} data-ai-hint="user avatar" />
+            <AvatarImage src={user.photoURL ?? ""} alt={user.displayName ?? 'User'} data-ai-hint="user avatar" />
             <AvatarFallback>{getInitials(user.displayName)}</AvatarFallback>
           </Avatar>
         </Button>

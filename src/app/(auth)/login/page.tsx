@@ -1,28 +1,42 @@
+
 "use client";
 
-import { useRouter } from 'next/navigation';
-import { useAuth } from '@/hooks/use-auth';
-import { mockUsers } from '@/lib/mock-data';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { User, Shield, Brush } from 'lucide-react';
-import { useEffect } from 'react';
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { signInWithEmailAndPassword } from "firebase/auth";
+import { auth } from "@/lib/firebase";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useToast } from "@/hooks/use-toast";
 
 export default function LoginPage() {
-  const { login, user } = useAuth();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
   const router = useRouter();
+  const { toast } = useToast();
 
-  useEffect(() => {
-    if (user) {
-      router.push('/dashboard');
-    }
-  }, [user, router]);
-
-  const handleLogin = (role: 'admin' | 'moderator' | 'designer') => {
-    const userToLogin = mockUsers.find(u => u.role === role);
-    if (userToLogin) {
-      login(userToLogin);
-      router.push('/dashboard');
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsLoading(true);
+    try {
+      await signInWithEmailAndPassword(auth, email, password);
+      toast({
+        title: "Success!",
+        description: "You've been successfully logged in.",
+      });
+      router.push("/dashboard");
+    } catch (error: any) {
+      toast({
+        title: "Login Failed",
+        description: error.message,
+        variant: "destructive",
+      });
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -31,36 +45,40 @@ export default function LoginPage() {
       <Card className="w-full max-w-md mx-4">
         <CardHeader className="text-center">
           <h1 className="text-3xl font-headline text-primary">CVEEEZ Dash</h1>
-          <CardDescription>Select a role to sign in</CardDescription>
+          <CardDescription>Enter your credentials to access your account</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="space-y-4">
-            <Button
-              onClick={() => handleLogin('admin')}
-              className="w-full"
-              size="lg"
-            >
-              <Shield className="mr-2 h-5 w-5" />
-              Sign in as Admin
+          <form onSubmit={handleLogin} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="email">Email</Label>
+              <Input
+                id="email"
+                type="email"
+                placeholder="m@example.com"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="password">Password</Label>
+              <Input
+                id="password"
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </div>
+            <Button type="submit" className="w-full" disabled={isLoading}>
+              {isLoading ? "Signing in..." : "Sign In"}
             </Button>
-            <Button
-              onClick={() => handleLogin('moderator')}
-              className="w-full"
-              size="lg"
-              variant="secondary"
-            >
-              <User className="mr-2 h-5 w-5" />
-              Sign in as Moderator
-            </Button>
-            <Button
-              onClick={() => handleLogin('designer')}
-              className="w-full"
-              size="lg"
-              variant="outline"
-            >
-              <Brush className="mr-2 h-5 w-5" />
-              Sign in as Designer
-            </Button>
+          </form>
+          <div className="mt-4 text-center text-sm">
+            Don't have an account?{" "}
+            <Link href="/register" className="underline">
+              Sign up
+            </Link>
           </div>
         </CardContent>
       </Card>

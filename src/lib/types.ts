@@ -1,3 +1,6 @@
+
+import type { Timestamp } from "firebase/firestore";
+
 export type UserRole = 'admin' | 'moderator' | 'designer' | 'client';
 export type TaskPriority = 'low' | 'medium' | 'high' | 'urgent';
 export type TaskStatus = 'new' | 'in_progress' | 'waiting' | 'done' | 'cancelled';
@@ -11,8 +14,8 @@ export interface User {
   role: UserRole;
   fcmTokens?: string[];
   status?: 'active' | 'suspended';
-  createdAt: Date;
-  updatedAt: Date;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
 }
 
 export interface Attachment {
@@ -21,7 +24,7 @@ export interface Attachment {
   size: number;
   contentType: string;
   uploadedBy: string;
-  uploadedAt: Date;
+  uploadedAt: Timestamp;
 }
 
 export interface Task {
@@ -30,9 +33,9 @@ export interface Task {
   description?: string;
   priority: TaskPriority;
   status: TaskStatus;
-  dueDate?: Date;
-  createdAt: Date;
-  updatedAt: Date;
+  dueDate?: Timestamp;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
   creator: {
     uid: string;
     role: UserRole;
@@ -68,7 +71,7 @@ export interface Notification {
   title: string;
   body: string;
   isRead: boolean;
-  createdAt: Date;
+  createdAt: Timestamp;
   meta?: {
     statusFrom?: TaskStatus;
     statusTo?: TaskStatus;

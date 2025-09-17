@@ -1,3 +1,4 @@
+
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -17,10 +18,13 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { mockUsers } from "@/lib/mock-data";
 import { useAuth } from "@/hooks/use-auth";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/hooks/use-toast";
+import { collection, addDoc, serverTimestamp, getDocs } from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import { useEffect, useState } from "react";
+import type { User } from "@/lib/types";
 
 const formSchema = z.object({
   title: z.string().min(5, "Title must be at least 5 characters.").max(100),
@@ -34,6 +38,19 @@ export default function CreateTaskPage() {
   const { user } = useAuth();
   const router = useRouter();
   const { toast } = useToast();
+  const [users, setUsers] = useState<User[]>([]);
+
+  useEffect(() => {
+    const fetchUsers = async () => {
+      if (user) {
+        const usersCollection = collection(db, "users");
+        const usersSnapshot = await getDocs(usersCollection);
+        const usersList = usersSnapshot.docs.map(doc => ({ ...doc.data(), uid: doc.id } as User));
+        setUsers(usersList);
+      }
+    };
+    fetchUsers();
+  }, [user]);
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -49,16 +66,42 @@ export default function CreateTaskPage() {
     return null;
   }
 
-  const moderators = mockUsers.filter(u => u.role === 'moderator');
-  const designers = mockUsers.filter(u => u.role === 'designer');
+  const moderators = users.filter(u => u.role === 'moderator');
+  const designers = users.filter(u => u.role === 'designer');
 
-  function onSubmit(values: z.infer<typeof formSchema>) {
-    console.log("New Task Data:", { ...values, creatorId: user?.uid });
-    toast({
-        title: "Task Created!",
-        description: `The task "${values.title}" has been successfully created.`,
-    })
-    router.push('/dashboard');
+  async function onSubmit(values: z.infer<typeof formSchema>) {
+    if (!user) {
+        toast({ title: "Error", description: "You must be logged in to create a task.", variant: "destructive" });
+        return;
+    }
+    try {
+        await addDoc(collection(db, "tasks"), {
+            ...values,
+            creator: {
+                uid: user.uid,
+                role: user.role,
+                name: user.displayName,
+            },
+            assignees: {
+                moderatorId: values.moderatorId || null,
+                designerId: values.designerId || null,
+            },
+            status: "new",
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+        });
+        toast({
+            title: "Task Created!",
+            description: `The task "${values.title}" has been successfully created.`,
+        });
+        router.push('/dashboard');
+    } catch (error: any) {
+        toast({
+            title: "Error creating task",
+            description: error.message,
+            variant: "destructive",
+        });
+    }
   }
 
   return (
@@ -131,7 +174,7 @@ export default function CreateTaskPage() {
                           <FormControl>
                             <SelectTrigger>
                               <SelectValue placeholder="Select a moderator" />
-                            </SelectTrigger>
+                            </Trigger>
                           </FormControl>
                           <SelectContent>
                             {moderators.map(mod => (
@@ -154,7 +197,7 @@ export default function CreateTaskPage() {
                           <FormControl>
                             <SelectTrigger>
                               <SelectValue placeholder="Select a designer" />
-                            </SelectTrigger>
+                            </Trigger>
                           </FormControl>
                           <SelectContent>
                              {designers.map(des => (
