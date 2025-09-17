@@ -38,3 +38,12 @@ This document lists all composite indexes required for CVEEEZ Dash to function c
     2. `status` (Ascending)
     3. `updatedAt` (Descending)
 - **Purpose**: Supports complex sorting of tasks first by priority, then by status, and finally by update time.
+
+### Index 6: Moderator Tasks by Status and Due Date
+- **Collection**: `tasks`
+- **Fields**:
+    1. `assignees.moderatorId` (Ascending)
+    2. `status` (Ascending)
+    3. `dueDate` (Ascending)
+- **Purpose**: Supports a query for a moderator's tasks, filtered by status and sorted by due date.
+
