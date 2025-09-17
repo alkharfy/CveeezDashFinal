@@ -1,0 +1,72 @@
+
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+
+    function getUserRole(userId) {
+      return get(/databases/$(database)/documents/users/$(userId)).data.role;
+    }
+
+    function isRole(role) {
+      return isSignedIn() && getUserRole(request.auth.uid) == role;
+    }
+
+    // USERS collection
+    match /users/{userId} {
+      // Allow users to read their own data.
+      // Allow admins to read anyone's data.
+      allow read: if isSignedIn() && (isOwner(userId) || isRole('admin'));
+      
+      // Allow new users to be created.
+      allow create: if isSignedIn();
+      
+      // Allow users to update their own data.
+      // Admins can update anyone's data.
+      allow update: if isSignedIn() && (isOwner(userId) || isRole('admin'));
+    }
+
+    // TASKS collection
+    match /tasks/{taskId} {
+      // Admins and assigned moderators/designers can read tasks.
+      allow read: if isSignedIn() && 
+                    (isRole('admin') || 
+                     resource.data.assignees.moderatorId == request.auth.uid ||
+                     resource.data.assignees.designerId == request.auth.uid);
+
+      // Admins and moderators can create tasks.
+      allow create: if isSignedIn() && (isRole('admin') || isRole('moderator'));
+
+      // Admins and moderators can update any task.
+      // Designers can only update tasks assigned to them.
+      allow update: if isSignedIn() && 
+                    (isRole('admin') || 
+                     isRole('moderator') ||
+                     (isRole('designer') && resource.data.assignees.designerId == request.auth.uid));
+
+      // Admins can delete tasks.
+      allow delete: if isRole('admin');
+    }
+
+    // NOTIFICATIONS collection
+    match /notifications/{notificationId} {
+        // Users can read notifications sent to them.
+        allow read: if isSignedIn() && resource.data.to == request.auth.uid;
+
+        // Allow anyone signed in to create a notification (server-side logic should control this).
+        allow create: if isSignedIn(); 
+
+        // Users can update (e.g., mark as read) their own notifications.
+        allow update: if isSignedIn() && resource.data.to == request.auth.uid;
+    }
+  }
+}
