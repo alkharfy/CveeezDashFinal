@@ -12,9 +12,8 @@ Two distinct Firebase projects will be used:
 
 ## 2. Credentials and Configuration
 
--   **Flutter App**: The app will be configured to use different `firebase_options.dart` files for development and production builds. This can be managed using Flutter flavors or environment variables.
--   **`google-services.json` (Android) & `GoogleService-Info.plist` (iOS)**: Separate versions of these files for each Firebase project must be included in the respective build flavors.
--   **Cloud Functions**: Environment configuration will be used to manage project-specific settings (e.g., API keys for third-party services) for each Firebase project.
+-   **Next.js App**: The app will use environment variables (`.env.local` for development, and hosting environment variables for production) to load the correct Firebase configuration (`firebaseConfig` object).
+-   **Environment Indicator**: A visual indicator (e.g., a banner or a dot in the corner) will be displayed in the UI for non-production environments to prevent accidental data entry into the wrong system.
 
 ## 3. Data Segregation
 
@@ -24,8 +23,8 @@ Two distinct Firebase projects will be used:
 ## 4. Deployment Order of Operations
 
 1.  **Develop**: All new features are developed against the Firebase Local Emulator Suite or the `dev` project.
-2.  **Test**: Features are tested in a staging build of the Flutter app connected to the `dev` project.
+2.  **Test**: Features are tested in a staging deployment of the app connected to the `dev` project.
 3.  **Deploy Backend**:
     -   Deploy Firestore security rules, Cloud Functions, and Storage rules to the `prod` project.
     -   Create any new required Firestore indexes in the `prod` project's console.
-4.  **Release App**: Release the production build of the Flutter app (configured for the `prod` project) to the app stores.
+4.  **Release App**: Deploy the production build of the Next.js app, configured to connect to the `prod` project.

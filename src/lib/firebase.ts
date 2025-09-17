@@ -2,6 +2,9 @@
 import { initializeApp, getApps, getApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
+import { getStorage } from "firebase/storage";
+import { getMessaging } from "firebase/messaging";
+import { initializeAppCheck, ReCaptchaV3Provider } from "firebase/app-check";
 
 const firebaseConfig = {
   "projectId": "studio-4677947251-dba96",
@@ -16,5 +19,15 @@ const firebaseConfig = {
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 const auth = getAuth(app);
 const db = getFirestore(app);
+const storage = getStorage(app);
+const messaging = (typeof window !== 'undefined') ? getMessaging(app) : null;
 
-export { app, auth, db };
+if (typeof window !== 'undefined') {
+  const appCheck = initializeAppCheck(app, {
+    provider: new ReCaptchaV3Provider('6Ld-r_wpAAAAAJ2c_e0L2b-G9b5kL_AIx2f3e4d5'),
+    isTokenAutoRefreshEnabled: true
+  });
+}
+
+
+export { app, auth, db, storage, messaging };
