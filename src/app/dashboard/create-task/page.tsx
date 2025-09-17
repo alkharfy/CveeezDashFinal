@@ -25,6 +25,7 @@ import { collection, addDoc, serverTimestamp, getDocs } from "firebase/firestore
 import { db } from "@/lib/firebase";
 import { useEffect, useState } from "react";
 import type { User } from "@/lib/types";
+import { Skeleton } from "@/components/ui/skeleton";
 
 const formSchema = z.object({
   title: z.string().min(5, "Title must be at least 5 characters.").max(100),
@@ -35,22 +36,41 @@ const formSchema = z.object({
 });
 
 export default function CreateTaskPage() {
-  const { user } = useAuth();
+  const { user, isLoading: isAuthLoading } = useAuth();
   const router = useRouter();
   const { toast } = useToast();
   const [users, setUsers] = useState<User[]>([]);
+  const [isUsersLoading, setIsUsersLoading] = useState(true);
 
+  const canCreateTask = user?.role === 'admin' || user?.role === 'moderator';
+
+  useEffect(() => {
+    if (!isAuthLoading && !canCreateTask) {
+      router.push('/dashboard');
+    }
+  }, [user, isAuthLoading, canCreateTask, router]);
+  
   useEffect(() => {
     const fetchUsers = async () => {
       if (user) {
-        const usersCollection = collection(db, "users");
-        const usersSnapshot = await getDocs(usersCollection);
-        const usersList = usersSnapshot.docs.map(doc => ({ ...doc.data(), uid: doc.id } as User));
-        setUsers(usersList);
+        try {
+          setIsUsersLoading(true);
+          const usersCollection = collection(db, "users");
+          const usersSnapshot = await getDocs(usersCollection);
+          const usersList = usersSnapshot.docs.map(doc => ({ ...doc.data(), uid: doc.id } as User));
+          setUsers(usersList);
+        } catch (error) {
+          console.error("Failed to fetch users:", error);
+          toast({ title: "Error", description: "Could not load users for assignment."})
+        } finally {
+          setIsUsersLoading(false);
+        }
       }
     };
-    fetchUsers();
-  }, [user]);
+    if (canCreateTask) {
+        fetchUsers();
+    }
+  }, [user, canCreateTask, toast]);
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -61,14 +81,9 @@ export default function CreateTaskPage() {
     },
   });
 
-  if (user?.role !== 'admin' && user?.role !== 'moderator') {
-    if(typeof window !== "undefined") router.push('/dashboard');
-    return null;
-  }
-
   const moderators = users.filter(u => u.role === 'moderator');
   const designers = users.filter(u => u.role === 'designer');
-
+  
   async function onSubmit(values: z.infer<typeof formSchema>) {
     if (!user) {
         toast({ title: "Error", description: "You must be logged in to create a task.", variant: "destructive" });
@@ -102,6 +117,31 @@ export default function CreateTaskPage() {
             variant: "destructive",
         });
     }
+  }
+
+  if (isAuthLoading || !canCreateTask) {
+    return (
+        <div className="space-y-4">
+            <h1 className="text-3xl font-bold tracking-tight font-headline">Create New Task</h1>
+            <Card>
+                <CardHeader>
+                    <CardTitle>Task Details</CardTitle>
+                </CardHeader>
+                <CardContent>
+                    <div className="space-y-8">
+                        <Skeleton className="h-10 w-full" />
+                        <Skeleton className="h-20 w-full" />
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                            <Skeleton className="h-10 w-full" />
+                            <Skeleton className="h-10 w-full" />
+                            <Skeleton className="h-10 w-full" />
+                        </div>
+                        <Skeleton className="h-10 w-32" />
+                    </div>
+                </CardContent>
+            </Card>
+        </div>
+    );
   }
 
   return (
@@ -173,8 +213,8 @@ export default function CreateTaskPage() {
                         <Select onValueChange={field.onChange} defaultValue={field.value}>
                           <FormControl>
                             <SelectTrigger>
-                              <SelectValue placeholder="Select a moderator" />
-                            </Trigger>
+                              <SelectValue placeholder={isUsersLoading ? "Loading..." : "Select a moderator"} />
+                            </SelectTrigger>
                           </FormControl>
                           <SelectContent>
                             {moderators.map(mod => (
@@ -196,7 +236,7 @@ export default function CreateTaskPage() {
                         <Select onValueChange={field.onChange} defaultValue={field.value}>
                           <FormControl>
                             <SelectTrigger>
-                              <SelectValue placeholder="Select a designer" />
+                              <SelectValue placeholder={isUsersLoading ? "Loading..." : "Select a designer"} />
                             </Trigger>
                           </FormControl>
                           <SelectContent>
@@ -212,7 +252,9 @@ export default function CreateTaskPage() {
                   />
               </div>
 
-              <Button type="submit">Create Task</Button>
+              <Button type="submit" disabled={form.formState.isSubmitting}>
+                {form.formState.isSubmitting ? "Creating Task..." : "Create Task"}
+              </Button>
             </form>
           </Form>
         </CardContent>
