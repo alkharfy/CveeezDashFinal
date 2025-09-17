@@ -42,9 +42,9 @@ export default function LoginPage() {
 
   return (
     <div className="flex items-center justify-center min-h-screen bg-background">
-      <Card className="w-full max-w-md mx-4 shadow-lg">
+      <Card className="w-full max-w-md mx-4 shadow-lg border-border">
         <CardHeader className="text-center">
-          <CardTitle className="text-3xl font-headline text-primary">CVEEEZ Dash</CardTitle>
+          <CardTitle className="text-3xl font-bold text-foreground">CVEEEZ Dash</CardTitle>
           <CardDescription>Enter your credentials to access your account</CardDescription>
         </CardHeader>
         <CardContent>
@@ -70,13 +70,13 @@ export default function LoginPage() {
                 onChange={(e) => setPassword(e.target.value)}
               />
             </div>
-            <Button type="submit" className="w-full" disabled={isLoading}>
+            <Button type="submit" className="w-full bg-primary hover:bg-primary/90" disabled={isLoading}>
               {isLoading ? "Signing in..." : "Sign In"}
             </Button>
           </form>
           <div className="mt-4 text-center text-sm">
             Don't have an account?{" "}
-            <Link href="/register" className="underline text-accent">
+            <Link href="/register" className="underline text-secondary">
               Sign up
             </Link>
           </div>

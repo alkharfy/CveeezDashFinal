@@ -65,9 +65,9 @@ export default function RegisterPage() {
 
   return (
     <div className="flex items-center justify-center min-h-screen bg-background">
-      <Card className="w-full max-w-md mx-4 shadow-lg">
+      <Card className="w-full max-w-md mx-4 shadow-lg border-border">
         <CardHeader className="text-center">
-          <CardTitle className="text-3xl font-headline text-primary">Create an Account</CardTitle>
+          <CardTitle className="text-3xl font-bold text-foreground">Create an Account</CardTitle>
           <CardDescription>Join CVEEEZ Dash to manage your tasks</CardDescription>
         </CardHeader>
         <CardContent>
@@ -102,7 +102,7 @@ export default function RegisterPage() {
                 required
                 minLength={6}
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => setPassword(e.g. value)}
               />
             </div>
             <div className="space-y-2">
@@ -118,13 +118,13 @@ export default function RegisterPage() {
                     </SelectContent>
                 </Select>
             </div>
-            <Button type="submit" className="w-full" disabled={isLoading}>
+            <Button type="submit" className="w-full bg-primary hover:bg-primary/90" disabled={isLoading}>
               {isLoading ? "Creating Account..." : "Create Account"}
             </Button>
           </form>
           <div className="mt-4 text-center text-sm">
             Already have an account?{" "}
-            <Link href="/login" className="underline text-accent">
+            <Link href="/login" className="underline text-secondary">
               Sign in
             </Link>
           </div>
