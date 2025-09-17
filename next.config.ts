@@ -30,6 +30,11 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  devServer: {
+    // Since the development environment is hosted on a different domain,
+    // we need to explicitly allow cross-origin requests from the preview environment.
+    allowedHosts: 'all',
+  },
 };
 
 export default nextConfig;
