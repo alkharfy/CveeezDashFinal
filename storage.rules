@@ -1,0 +1,32 @@
+
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Helper function to check task access
+    function hasTaskAccess(taskId) {
+      let task = firestore.get(/databases/(default)/documents/tasks/$(taskId)).data;
+      let userRole = firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role;
+
+      return request.auth != null && (
+        userRole == 'admin' ||
+        task.creator.uid == request.auth.uid ||
+        task.assignees.moderatorId == request.auth.uid ||
+        task.assignees.designerId == request.auth.uid ||
+        request.auth.uid in task.watchers
+      );
+    }
+    
+    // Path matches: tasks/{taskId}/{fileName}
+    match /tasks/{taskId}/{allPaths=**} {
+      allow read: if hasTaskAccess(taskId);
+      
+      allow write: if hasTaskAccess(taskId)
+                   // Enforce max file size: 10MB
+                   && request.resource.size < 10 * 1024 * 1024
+                   // Enforce allowed content types
+                   && request.resource.contentType.matches('image/.*|application/pdf');
+    }
+  }
+}

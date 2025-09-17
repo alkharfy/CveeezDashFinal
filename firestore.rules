@@ -4,26 +4,98 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Users can be read by any authenticated user, but only created by the user themselves.
-    // Updates and deletes are not allowed from the client.
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isUser(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function getUserData(userId) {
+      return get(/databases/$(database)/documents/users/$(userId)).data;
+    }
+
+    function isUserActive(userId) {
+        let userData = getUserData(userId);
+        return userData.status == 'active';
+    }
+
+    function getRole() {
+      // Role resolution order: custom claims first, then fallback to user document.
+      let claimRole = request.auth.token.role;
+      if (claimRole != null && claimRole in ['admin', 'moderator', 'designer', 'client']) {
+        return claimRole;
+      }
+      return getUserData(request.auth.uid).role;
+    }
+
+    function isAdmin() {
+      return getRole() == 'admin';
+    }
+
+    function isModerator() {
+      return getRole() == 'moderator';
+    }
+
+    function isDesigner() {
+        return getRole() == 'designer';
+    }
+
+    // Collection: users
     match /users/{userId} {
-      allow read: if request.auth != null;
-      allow create: if request.auth.uid == userId;
-      allow update, delete: if false; 
+      allow read: if isSignedIn() && (isAdmin() || isUser(userId) || isModerator());
+      allow create: if isUser(userId)
+                    && request.resource.data.uid == userId
+                    && request.resource.data.role in ['admin', 'moderator', 'designer', 'client']
+                    && request.resource.data.status == 'active'
+                    && request.resource.data.createdAt == request.time;
+      allow update: if isSignedIn() && (
+                      (isUser(userId) && !('role' in request.resource.data) && !('status' in request.resource.data)) ||
+                      isAdmin()
+                    );
     }
 
-    // Tasks can be created, read, and updated by any authenticated user.
-    // Deletes are not allowed from the client.
+    // Collection: tasks
     match /tasks/{taskId} {
-      allow read, create, update: if request.auth != null;
-      allow delete: if false;
+      allow read: if isSignedIn() && isUserActive(request.auth.uid) && (
+                    isAdmin() ||
+                    (isModerator() && (resource.data.creator.uid == request.auth.uid || resource.data.assignees.moderatorId == request.auth.uid || request.auth.uid in resource.data.watchers)) ||
+                    (isDesigner() && (resource.data.assignees.designerId == request.auth.uid || request.auth.uid in resource.data.watchers))
+                  );
+
+      allow create: if isSignedIn() && isUserActive(request.auth.uid) && (isAdmin() || isModerator())
+                    && request.resource.data.creator.uid == request.auth.uid
+                    && request.resource.data.status in ['new', 'in_progress', 'waiting', 'done', 'cancelled']
+                    && request.resource.data.priority in ['low', 'medium', 'high', 'urgent']
+                    && request.resource.data.createdAt == request.time;
+
+      allow update: if isSignedIn() && isUserActive(request.auth.uid) && (
+                      isAdmin() ||
+                      (isModerator() && (resource.data.assignees.moderatorId == request.auth.uid || resource.data.creator.uid == request.auth.uid)) ||
+                      (isDesigner() && resource.data.assignees.designerId == request.auth.uid)
+                    )
+                    // Fields that cannot be changed by non-admins
+                    && request.resource.data.creator.uid == resource.data.creator.uid
+                    && request.resource.data.taskId == resource.data.taskId;
+
+      allow delete: if isAdmin();
     }
 
-    // Notifications can be read, created, and updated by any authenticated user.
-    // Deletes are not allowed from the client.
+    // Collection: notifications
     match /notifications/{notificationId} {
-      allow read, create, update: if request.auth != null;
+      allow read: if isSignedIn() && resource.data.to == request.auth.uid;
+      allow create: if false; // Should only be created by Cloud Functions
+      allow update: if isSignedIn() && resource.data.to == request.auth.uid
+                    && 'isRead' in request.resource.data && request.resource.data.size() == 1;
       allow delete: if false;
+    }
+    
+    // Collection: auditLogs (write-only for functions)
+    match /auditLogs/{logId} {
+        allow read: if isAdmin();
+        allow write: if false; // Only Cloud Functions can write
     }
   }
 }
