@@ -52,7 +52,7 @@ export default function CreateTaskPage() {
   
   useEffect(() => {
     const fetchUsers = async () => {
-      if (user) {
+      if (user && canCreateTask) {
         try {
           setIsUsersLoading(true);
           const usersCollection = collection(db, "users");
@@ -67,9 +67,7 @@ export default function CreateTaskPage() {
         }
       }
     };
-    if (canCreateTask) {
-        fetchUsers();
-    }
+    fetchUsers();
   }, [user, canCreateTask, toast]);
 
   const form = useForm<z.infer<typeof formSchema>>({
@@ -237,7 +235,7 @@ export default function CreateTaskPage() {
                           <FormControl>
                             <SelectTrigger>
                               <SelectValue placeholder={isUsersLoading ? "Loading..." : "Select a designer"} />
-                            </Trigger>
+                            </SelectTrigger>
                           </FormControl>
                           <SelectContent>
                              {designers.map(des => (
