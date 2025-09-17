@@ -5,7 +5,7 @@ import React, { createContext, useState, ReactNode, useMemo, useEffect } from 'r
 import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
-import type { User } from './types';
+import type { User, UserRole } from './types';
 
 export interface AuthContextType {
   user: User | null;
@@ -25,15 +25,27 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       setIsLoading(true);
       if (fbUser) {
         setFirebaseUser(fbUser);
+        const idTokenResult = await fbUser.getIdTokenResult();
+        const customClaimRole = idTokenResult.claims.role as UserRole | undefined;
+
         const userDocRef = doc(db, 'users', fbUser.uid);
         const userDocSnap = await getDoc(userDocRef);
+
         if (userDocSnap.exists()) {
-          const userData = userDocSnap.data() as User;
+          const firestoreUser = userDocSnap.data() as User;
+          
+          // Role resolution: Custom Claim > Firestore
+          const resolvedRole = customClaimRole || firestoreUser.role;
+
           setUser({
-            ...userData,
+            ...firestoreUser,
             uid: fbUser.uid,
+            displayName: fbUser.displayName || firestoreUser.displayName,
             email: fbUser.email,
+            photoURL: fbUser.photoURL || firestoreUser.photoURL,
+            role: resolvedRole,
           });
+
         } else {
           // Handle case where user exists in Auth but not Firestore
           setUser(null); 

@@ -49,11 +49,15 @@ export default function ProfilePage() {
             </div>
             <div className="space-y-1">
               <p className="text-muted-foreground">Role</p>
-              <div><Badge variant="secondary" className="capitalize">{user.role}</Badge></div>
+              <div>
+                <Badge variant="secondary" className="capitalize">{user.role}</Badge>
+              </div>
             </div>
              <div className="space-y-1">
               <p className="text-muted-foreground">Status</p>
-              <div><Badge variant={user.status === 'active' ? 'default' : 'destructive'} className="capitalize bg-green-500 text-white">{user.status}</Badge></div>
+              <div>
+                <Badge variant={user.status === 'active' ? 'default' : 'destructive'} className="capitalize bg-green-500 text-white">{user.status}</Badge>
+              </div>
             </div>
             <div className="space-y-1">
               <p className="text-muted-foreground">Member Since</p>

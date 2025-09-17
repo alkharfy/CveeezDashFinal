@@ -33,6 +33,9 @@ export default function RegisterPage() {
       
       await updateProfile(user, { displayName });
 
+      // Note: In a production app, you'd typically have a Cloud Function 
+      // to set the custom claim for the role. Here we are setting it in Firestore
+      // and the auth provider will use it as a fallback.
       await setDoc(doc(db, "users", user.uid), {
         uid: user.uid,
         displayName,
@@ -104,7 +107,7 @@ export default function RegisterPage() {
             </div>
             <div className="space-y-2">
                 <Label htmlFor="role">Role</Label>
-                 <Select onValueChange={(value: UserRole) => setRole(value)} value={role}>
+                 <Select onValueChange={(value: UserRole) => setRole(value)} defaultValue={role}>
                     <SelectTrigger id="role">
                         <SelectValue placeholder="Select a role" />
                     </SelectTrigger>
