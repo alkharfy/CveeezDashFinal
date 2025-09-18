@@ -9,10 +9,12 @@ import { useAuth } from '@/hooks/use-auth';
 import { useRouter } from 'next/navigation';
 import { collection, query, where, onSnapshot, orderBy } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { useToast } from '@/hooks/use-toast';
 
 export default function MyTasksPage() {
     const { user } = useAuth();
     const router = useRouter();
+    const { toast } = useToast();
     const [tasks, setTasks] = useState<Task[]>([]);
     const [loading, setLoading] = useState(true);
 
@@ -30,7 +32,7 @@ export default function MyTasksPage() {
             orderBy('dueDate')
           );
         } else { // designer
-          q = query(collection(db, "tasks"), where('assignees.designerId', '==', user.uid));
+          q = query(collection(db, "tasks"), where('assignees.designerId', '==', user.uid), orderBy('createdAt', 'desc'));
         }
         
         const unsubscribe = onSnapshot(q, (snapshot) => {
@@ -39,11 +41,16 @@ export default function MyTasksPage() {
             setLoading(false);
         }, (error) => {
             console.error("Error fetching tasks: ", error);
+            toast({
+              title: "Error fetching tasks",
+              description: "An index required for this query is missing. Please contact an administrator.",
+              variant: "destructive",
+            });
             setLoading(false);
         });
 
         return () => unsubscribe();
-    }, [user]);
+    }, [user, toast]);
 
     if (user?.role !== 'moderator' && user?.role !== 'designer') {
       if (typeof window !== 'undefined') {
