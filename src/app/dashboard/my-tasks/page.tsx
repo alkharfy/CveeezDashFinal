@@ -7,7 +7,7 @@ import type { Task } from '@/lib/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAuth } from '@/hooks/use-auth';
 import { useRouter } from 'next/navigation';
-import { collection, query, where, onSnapshot } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, orderBy } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 
 export default function MyTasksPage() {
@@ -20,12 +20,25 @@ export default function MyTasksPage() {
         if (!user) return;
 
         setLoading(true);
-        const roleField = user.role === 'moderator' ? 'assignees.moderatorId' : 'assignees.designerId';
-        const q = query(collection(db, "tasks"), where(roleField, '==', user.uid));
+        
+        let q;
+        if (user.role === 'moderator') {
+          q = query(
+            collection(db, "tasks"), 
+            where('assignees.moderatorId', '==', user.uid),
+            orderBy('status'),
+            orderBy('dueDate')
+          );
+        } else { // designer
+          q = query(collection(db, "tasks"), where('assignees.designerId', '==', user.uid));
+        }
         
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const tasksData = snapshot.docs.map(doc => ({...doc.data(), taskId: doc.id} as Task));
             setTasks(tasksData);
+            setLoading(false);
+        }, (error) => {
+            console.error("Error fetching tasks: ", error);
             setLoading(false);
         });
 
@@ -47,7 +60,7 @@ export default function MyTasksPage() {
                     <CardTitle>My Assigned & Created Tasks</CardTitle>
                 </CardHeader>
                 <CardContent>
-                    <TaskTable tasks={tasks} />
+                    <TaskTable tasks={tasks} loading={loading}/>
                 </CardContent>
             </Card>
         </div>

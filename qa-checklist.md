@@ -1,30 +1,40 @@
+# QA Checklist for CVEEEZ Dash
 
-# QA Checklist for CVEEEZ Dash Acceptance Criteria
+## 1. Roles and Access
 
-This checklist is used to verify that the application meets all specified acceptance criteria before a production release.
+*   [ ] A user with the `moderator` role can open "My tasks" and see only tasks assigned to them, watched by them, or created by them.
+*   [ ] A user with the `designer` role can see tasks assigned to them or watched by them and can only update allowed fields.
+*   [ ] An admin can see and modify any task and any user document.
 
-### Roles and Access
-- [ ] **Moderator**: Log in as a moderator. Verify that the "My tasks" screen only shows tasks where the user is the creator, the assignee, or a watcher.
-- [ ] **Designer**: Log in as a designer. Verify that the "My tasks" screen only shows tasks where the user is the assignee or a watcher. Attempt to update a field they are not allowed to change (e.g., `priority`); verify the operation fails with a "permission-denied" error.
-- [ ] **Admin**: Log in as an admin. Verify that the "All tasks" screen is visible and shows all tasks. Verify the ability to open and modify any task. Verify the ability to modify a user's role in their profile.
+## 2. Task Lifecycle
 
-### Task Lifecycle
-- [ ] **Task Creation**: Create a new task as a moderator. Verify that a notification document is created in Firestore for the assigned designer. Verify the designer receives an FCM push notification.
-- [ ] **Status Change**: Change a task's status from "new" to "in_progress". Verify that a notification document is created for all assignees and watchers with the correct `meta.statusFrom` and `meta.statusTo` fields.
+*   [ ] Creating a task triggers the creation of the correct notification documents.
+*   [ ] Creating a task sends FCM notifications to the correct recipients.
+*   [ ] Changing a task's status or assignees generates the correct notifications and FCM messages.
 
-### Storage Security
-- [ ] **Unauthorized Access**: Using an authenticated user, attempt to construct and use a download URL for a file in a task they are not assigned to. Verify the download fails with a permission error.
-- [ ] **Public Access**: Attempt to access a storage object's URL directly in a browser without authentication. Verify access is denied.
-- [ ] **File Constraints**: Attempt to upload a file larger than 10MB. Verify the upload fails. Attempt to upload a `.txt` file. Verify the upload fails.
+## 3. Storage Security
 
-### Indexes and Performance
-- [ ] **Index Verification**: Confirm in the production Firebase Console that all composite indexes listed in `indexes.md` exist and are enabled.
-- [ ] **Paginated Loading**: Navigate to a list with more than 20 tasks. Verify that only the first 20 tasks are loaded initially and that more are loaded upon scrolling.
+*   [ ] Users cannot read or write attachments for tasks they are not authorized to access.
+*   [ ] Public reads of Storage files are blocked.
 
-### App Check
-- [ ] **Enforcement Check**: In the production Firebase project, verify that App Check is set to "Enforced" for Firestore, Cloud Functions, and Storage.
+## 4. Indexes
 
-### Token Hygiene
-- [ ] **Invalid Token Removal**: Manually add an invalid FCM token to a user document. Trigger a notification to that user. Verify the invalid token is automatically removed from the `fcmTokens` array.
+*   [ ] All composite indexes from the `firestore-indexes.md` document exist in the production project.
+*   [ ] The app performs all list filtering and sorting queries without index-related errors.
 
-    
+## 5. App Check
+
+*   [ ] App Check is enforced on all relevant services in the production environment.
+
+## 6. Token Hygiene
+
+*   [ ] Invalid FCM tokens are removed from user documents automatically upon a failed send.
+
+## 7. Performance
+
+*   [ ] All list screens load using paginated queries.
+*   [ ] There are no unbounded reads in the app.
+
+## 8. Data Integrity
+
+*   [ ] All field names and enumerations in Firestore match the specification document.

@@ -36,7 +36,14 @@ const prompt = ai.definePrompt({
   name: 'summarizeProjectStatePrompt',
   input: {schema: SummarizeProjectStateInputSchema},
   output: {schema: SummarizeProjectStateOutputSchema},
-  prompt: `You are an AI assistant helping project admins get up to speed.  The admin has provided you with a JSON array of tasks, and wants a summary of the current project state.
+  prompt: `You are a helpful AI assistant tasked with providing a quick, actionable summary for a project admin.
+Based on the task data provided, generate a concise, 3-sentence summary that highlights key statistics and suggests the most critical next step.
+
+Your summary should:
+1.  Start with a brief overview, mentioning the total number of tasks and how many are currently in progress.
+2.  Specifically call out the number of overdue tasks to highlight urgency.
+3.  Conclude with a clear, single recommendation for the admin's next action (e.g., "focus on overdue tasks," "review newly assigned tasks").
+4.  Use Markdown for formatting if you need to list something.
 
 Tasks: {{{taskData}}}
 `,

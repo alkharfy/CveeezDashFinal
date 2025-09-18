@@ -1,101 +1,97 @@
-
 rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper functions
+    // --- Helper Functions ---
     function isSignedIn() {
       return request.auth != null;
     }
 
-    function isUser(userId) {
-      return isSignedIn() && request.auth.uid == userId;
+    function isUser(uid) {
+      return isSignedIn() && request.auth.uid == uid;
     }
 
-    function getUserData(userId) {
-      return get(/databases/$(database)/documents/users/$(userId)).data;
+    function getUserData(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data;
     }
 
-    function isUserActive(userId) {
-        let userData = getUserData(userId);
-        return userData.status == 'active';
+    function isUserActive(uid) {
+      return getUserData(uid).status == 'active';
     }
 
-    function getRole() {
-      // Role resolution order: custom claims first, then fallback to user document.
-      let claimRole = request.auth.token.role;
-      if (claimRole != null && claimRole in ['admin', 'moderator', 'designer', 'client']) {
-        return claimRole;
-      }
-      return getUserData(request.auth.uid).role;
+    function getRole(uid) {
+      // Role resolution order: Custom Claim > Firestore document
+      return request.auth.token.role || getUserData(uid).role;
     }
 
-    function isAdmin() {
-      return getRole() == 'admin';
+    function isAdmin(uid) {
+      return getRole(uid) == 'admin';
     }
 
-    function isModerator() {
-      return getRole() == 'moderator';
+    function isModerator(uid) {
+      return getRole(uid) == 'moderator';
     }
 
-    function isDesigner() {
-        return getRole() == 'designer';
-    }
-
-    // Collection: users
-    match /users/{userId} {
-      allow read: if isSignedIn() && (isAdmin() || isUser(userId) || isModerator());
-      allow create: if isUser(userId)
-                    && request.resource.data.uid == userId
-                    && request.resource.data.role in ['admin', 'moderator', 'designer', 'client']
-                    && request.resource.data.status == 'active'
-                    && request.resource.data.createdAt == request.time;
-      allow update: if isSignedIn() && (
-                      (isUser(userId) && !('role' in request.resource.data) && !('status' in request.resource.data)) ||
-                      isAdmin()
-                    );
-    }
-
-    // Collection: tasks
-    match /tasks/{taskId} {
-      allow read: if isSignedIn() && isUserActive(request.auth.uid) && (
-                    isAdmin() ||
-                    (isModerator() && (resource.data.creator.uid == request.auth.uid || resource.data.assignees.moderatorId == request.auth.uid || request.auth.uid in resource.data.watchers)) ||
-                    (isDesigner() && (resource.data.assignees.designerId == request.auth.uid || request.auth.uid in resource.data.watchers))
-                  );
-
-      allow create: if isSignedIn() && isUserActive(request.auth.uid) && (isAdmin() || isModerator())
-                    && request.resource.data.creator.uid == request.auth.uid
-                    && request.resource.data.status in ['new', 'in_progress', 'waiting', 'done', 'cancelled']
-                    && request.resource.data.priority in ['low', 'medium', 'high', 'urgent']
-                    && request.resource.data.createdAt == request.time;
-
-      allow update: if isSignedIn() && isUserActive(request.auth.uid) && (
-                      isAdmin() ||
-                      (isModerator() && (resource.data.assignees.moderatorId == request.auth.uid || resource.data.creator.uid == request.auth.uid)) ||
-                      (isDesigner() && resource.data.assignees.designerId == request.auth.uid)
-                    )
-                    // Fields that cannot be changed by non-admins
-                    && request.resource.data.creator.uid == resource.data.creator.uid
-                    && request.resource.data.taskId == resource.data.taskId;
-
-      allow delete: if isAdmin();
-    }
-
-    // Collection: notifications
-    match /notifications/{notificationId} {
-      allow read: if isSignedIn() && resource.data.to == request.auth.uid;
-      allow create: if false; // Should only be created by Cloud Functions
-      allow update: if isSignedIn() && resource.data.to == request.auth.uid
-                    && 'isRead' in request.resource.data && request.resource.data.size() == 1;
-      allow delete: if false;
+    function isDesigner(uid) {
+      return getRole(uid) == 'designer';
     }
     
-    // Collection: auditLogs (write-only for functions)
-    match /auditLogs/{logId} {
-        allow read: if isAdmin();
-        allow write: if false; // Only Cloud Functions can write
+    function canReadTask(taskId) {
+      let task = get(/databases/$(database)/documents/tasks/$(taskId)).data;
+      let uid = request.auth.uid;
+      return isAdmin(uid) ||
+             task.creator.uid == uid ||
+             task.assignees.moderatorId == uid ||
+             task.assignees.designerId == uid ||
+             (uid in task.watchers);
+    }
+    
+    function canWriteTask(taskId) {
+      let task = get(/databases/$(database)/documents/tasks/$(taskId)).data;
+      let uid = request.auth.uid;
+       return isAdmin(uid) ||
+             (isModerator(uid) && (task.creator.uid == uid || task.assignees.moderatorId == uid)) ||
+             (isDesigner(uid) && task.assignees.designerId == uid);
+    }
+
+    // --- Collection Rules ---
+
+    match /users/{uid} {
+      allow read: if isSignedIn() && isUserActive(request.auth.uid) && (isUser(uid) || isAdmin(request.auth.uid) || isModerator(request.auth.uid));
+      // Allow user to update their own doc, but not role or status.
+      allow update: if isSignedIn() && isUserActive(request.auth.uid) && isUser(uid)
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                       .hasOnly(['displayName', 'phone', 'photoURL', 'fcmTokens', 'updatedAt']);
+      // Admins can update any field.
+      allow update: if isSignedIn() && isUserActive(request.auth.uid) && isAdmin(request.auth.uid);
+      allow create: if isSignedIn();
+      allow delete: if false; // Deletes should be handled by a function
+    }
+
+    match /tasks/{taskId} {
+      allow create: if isSignedIn() && isUserActive(request.auth.uid) && (isAdmin(request.auth.uid) || isModerator(request.auth.uid));
+      allow read: if isSignedIn() && isUserActive(request.auth.uid) && canReadTask(taskId);
+      allow update: if isSignedIn() && isUserActive(request.auth.uid) && canWriteTask(taskId);
+      allow delete: if isSignedIn() && isUserActive(request.auth.uid) && isAdmin(request.auth.uid);
+
+      // --- Field-level Validation ---
+      allow write: if request.resource.data.priority in ['low', 'medium', 'high', 'urgent']
+                    && request.resource.data.status in ['new', 'in_progress', 'waiting', 'done', 'cancelled']
+                    && request.resource.data.title is string && request.resource.data.title.size() > 0
+                    // Prevent client-side timestamp forgery
+                    && request.resource.data.createdAt == request.time
+                    && request.resource.data.updatedAt == request.time
+                    // Ensure audit fields are set
+                    && request.resource.data.audit.lastUpdatedBy == request.auth.uid;
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if isSignedIn() && isUserActive(request.auth.uid) && getUserData(request.auth.uid).uid == resource.data.to;
+      // User can only update the isRead flag on their own notifications.
+      allow update: if isSignedIn() && isUserActive(request.auth.uid) && getUserData(request.auth.uid).uid == resource.data.to
+                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead']);
+      allow create, delete: if false; // Created by functions only
     }
   }
 }

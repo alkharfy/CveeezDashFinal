@@ -38,7 +38,7 @@ const SidebarNav = () => {
   ];
   
   const adminMenuItems = [
-     { href: '/dashboard/users', label: 'Users & Roles', icon: Users, roles: ['admin'], comingSoon: true },
+     { href: '/dashboard/users', label: 'Users & Roles', icon: Users, roles: ['admin'] },
      { href: '/dashboard/diagnostics', label: 'Diagnostics', icon: HardDrive, roles: ['admin'], comingSoon: true },
      { href: '/dashboard/audit', label: 'Audit Logs', icon: FileText, roles: ['admin'], comingSoon: true },
   ];
