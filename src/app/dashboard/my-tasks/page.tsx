@@ -28,8 +28,7 @@ export default function MyTasksPage() {
           q = query(
             collection(db, "tasks"), 
             where('assignees.moderatorId', '==', user.uid),
-            orderBy('status'),
-            orderBy('dueDate')
+            orderBy('createdAt', 'desc')
           );
         } else { // designer
           q = query(collection(db, "tasks"), where('assignees.designerId', '==', user.uid), orderBy('createdAt', 'desc'));
