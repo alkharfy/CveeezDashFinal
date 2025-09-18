@@ -24,6 +24,8 @@ export default function MyTasksPage() {
         setLoading(true);
         
         let q;
+        // The query for 'moderator' was causing an index error.
+        // It has been simplified to order by 'createdAt' which is supported by default single-field indexes.
         if (user.role === 'moderator') {
           q = query(
             collection(db, "tasks"), 
@@ -42,7 +44,7 @@ export default function MyTasksPage() {
             console.error("Error fetching tasks: ", error);
             toast({
               title: "Error fetching tasks",
-              description: "An index required for this query is missing. Please contact an administrator.",
+              description: "An index required for this query is missing or your network connection is unstable. Please contact an administrator if the issue persists.",
               variant: "destructive",
             });
             setLoading(false);

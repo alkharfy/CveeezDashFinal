@@ -23,18 +23,3 @@ This document lists all composite indexes required for CVEEEZ Dash to function c
     1. `status` (Ascending)
     2. `updatedAt` (Descending)
 - **Purpose**: Allows admins to filter all tasks by status, sorted by the most recently updated.
-
-### Index 4: Phone Number Lookup
-- **Collection**: `tasks`
-- **Fields**:
-    1. `search.phone` (Ascending)
-    2. `createdAt` (Descending)
-- **Purpose**: Enables fast lookups of tasks based on a normalized client phone number.
-
-### Index 5: Combined Sorting
-- **Collection**: `tasks`
-- **Fields**:
-    1. `priority` (Ascending)
-    2. `status` (Ascending)
-    3. `updatedAt` (Descending)
-- **Purpose**: Supports complex sorting of tasks first by priority, then by status, and finally by update time.

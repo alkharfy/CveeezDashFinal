@@ -18,14 +18,3 @@ This document lists the composite indexes required for the app's filtering and s
     *   **Fields:**
         1.  `status` (Ascending)
         2.  `updatedAt` (Descending)
-
-4.  **Collection:** `tasks`
-    *   **Fields:**
-        1.  `search.phone` (Ascending)
-        2.  `createdAt` (Descending)
-
-5.  **Collection:** `tasks`
-    *   **Fields:**
-        1.  `priority` (Ascending)
-        2.  `status` (Ascending)
-        3.  `updatedAt` (Descending)
