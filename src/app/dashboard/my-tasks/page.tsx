@@ -20,21 +20,17 @@ export default function MyTasksPage() {
 
     useEffect(() => {
         if (!user) return;
+        if (user.role !== 'moderator' && user.role !== 'designer') return;
 
         setLoading(true);
         
-        let q;
-        // Queries for moderators and designers are simplified to order by 'createdAt' 
-        // which is supported by default single-field indexes, avoiding composite index errors.
-        if (user.role === 'moderator') {
-          q = query(
+        const roleField = user.role === 'moderator' ? 'assignees.moderatorId' : 'assignees.designerId';
+
+        const q = query(
             collection(db, "tasks"), 
-            where('assignees.moderatorId', '==', user.uid),
+            where(roleField, '==', user.uid),
             orderBy('createdAt', 'desc')
-          );
-        } else { // designer
-          q = query(collection(db, "tasks"), where('assignees.designerId', '==', user.uid), orderBy('createdAt', 'desc'));
-        }
+        );
         
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const tasksData = snapshot.docs.map(doc => ({...doc.data(), taskId: doc.id} as Task));
@@ -44,7 +40,7 @@ export default function MyTasksPage() {
             console.error("Error fetching tasks: ", error);
             toast({
               title: "Error fetching tasks",
-              description: "An index required for this query is missing or your network connection is unstable. Please contact an administrator if the issue persists.",
+              description: "An index required for this query might be missing. Please contact an administrator if the issue persists.",
               variant: "destructive",
             });
             setLoading(false);
@@ -65,7 +61,7 @@ export default function MyTasksPage() {
             <h1 className="text-3xl font-bold tracking-tight font-headline">My Tasks</h1>
             <Card>
                 <CardHeader>
-                    <CardTitle>My Assigned & Created Tasks</CardTitle>
+                    <CardTitle>My Assigned Tasks</CardTitle>
                 </CardHeader>
                 <CardContent>
                     <TaskTable tasks={tasks} loading={loading}/>
@@ -74,5 +70,3 @@ export default function MyTasksPage() {
         </div>
     );
 }
-
-    
