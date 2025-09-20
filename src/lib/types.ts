@@ -2,7 +2,7 @@
 import type { Timestamp } from "firebase/firestore";
 
 export type UserRole = 'admin' | 'moderator' | 'designer' | 'client';
-export type TaskPriority = 'low' | 'medium' | 'high' | 'urgent';
+export type TaskPriority = 'low' | 'medium' | 'high';
 export type TaskStatus = 'new' | 'in_progress' | 'waiting' | 'done' | 'cancelled';
 
 export interface User {
@@ -38,7 +38,7 @@ export interface Task {
   updatedAt: Timestamp;
   creator: {
     uid: string;
-    role: UserRole;
+    role?: UserRole;
     name?: string;
   };
   assignees: {
@@ -77,3 +77,5 @@ export interface Notification {
     statusTo?: TaskStatus;
   };
 }
+
+    

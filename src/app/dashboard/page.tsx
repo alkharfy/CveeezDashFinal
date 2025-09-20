@@ -4,7 +4,6 @@
 import { useAuth } from '@/hooks/use-auth';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import type { Task, User } from '@/lib/types';
-import AiSummaryCard from '@/components/ai-summary-card';
 import { Activity, CheckCircle, Clock, ListTodo, Users, AlertTriangle } from 'lucide-react';
 import TaskTable from '@/components/task-table';
 import { useState, useEffect } from 'react';
@@ -162,7 +161,7 @@ export default function DashboardPage() {
         </Card>
       </div>
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7">
-        <Card className="lg:col-span-4">
+        <Card className="lg:col-span-7">
           <CardHeader>
             <CardTitle>Recent Tasks</CardTitle>
           </CardHeader>
@@ -170,9 +169,6 @@ export default function DashboardPage() {
             <TaskTable tasks={recentTasks} />
           </CardContent>
         </Card>
-        <div className="lg:col-span-3">
-            <AiSummaryCard tasks={tasks} />
-        </div>
       </div>
     </>
   );

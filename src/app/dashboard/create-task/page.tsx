@@ -28,9 +28,9 @@ import type { User } from "@/lib/types";
 import { Skeleton } from "@/components/ui/skeleton";
 
 const formSchema = z.object({
-  title: z.string().min(5, "Title must be at least 5 characters.").max(100),
-  description: z.string().optional(),
-  priority: z.enum(["low", "medium", "high", "urgent"]),
+  title: z.string().min(1, "Title is required."),
+  description: z.string().min(1, "Description is required."),
+  priority: z.enum(["low", "medium", "high"]),
   moderatorId: z.string().optional(),
   designerId: z.string().optional(),
 });
@@ -61,7 +61,7 @@ export default function CreateTaskPage() {
           setUsers(usersList);
         } catch (error) {
           console.error("Failed to fetch users:", error);
-          toast({ title: "Error", description: "Could not load users for assignment."})
+          toast({ title: "Error", description: "Could not load users for assignment.", variant: "destructive" })
         } finally {
           setIsUsersLoading(false);
         }
@@ -72,6 +72,7 @@ export default function CreateTaskPage() {
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
+    mode: 'onChange',
     defaultValues: {
       title: "",
       description: "",
@@ -89,15 +90,16 @@ export default function CreateTaskPage() {
     }
     try {
         await addDoc(collection(db, "tasks"), {
-            ...values,
-            creator: {
-                uid: user.uid,
-                role: user.role,
-                name: user.displayName,
-            },
+            title: values.title,
+            description: values.description,
+            priority: values.priority,
             assignees: {
                 moderatorId: values.moderatorId || null,
                 designerId: values.designerId || null,
+            },
+            creator: {
+                uid: user.uid,
+                name: user.displayName,
             },
             status: "new",
             createdAt: serverTimestamp(),
@@ -107,6 +109,7 @@ export default function CreateTaskPage() {
             title: "Task Created!",
             description: `The task "${values.title}" has been successfully created.`,
         });
+        form.reset();
         router.push('/dashboard');
     } catch (error: any) {
         toast({
@@ -157,7 +160,7 @@ export default function CreateTaskPage() {
                 name="title"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Title</FormLabel>
+                    <FormLabel>Task Title</FormLabel>
                     <FormControl>
                       <Input placeholder="e.g., Design a new landing page" {...field} />
                     </FormControl>
@@ -195,7 +198,6 @@ export default function CreateTaskPage() {
                             <SelectItem value="low">Low</SelectItem>
                             <SelectItem value="medium">Medium</SelectItem>
                             <SelectItem value="high">High</SelectItem>
-                            <SelectItem value="urgent">Urgent</SelectItem>
                           </SelectContent>
                         </Select>
                         <FormMessage />
@@ -235,7 +237,7 @@ export default function CreateTaskPage() {
                           <FormControl>
                             <SelectTrigger>
                               <SelectValue placeholder={isUsersLoading ? "Loading..." : "Select a designer"} />
-                            </SelectTrigger>
+                            </Trigger>
                           </FormControl>
                           <SelectContent>
                              {designers.map(des => (
@@ -250,7 +252,7 @@ export default function CreateTaskPage() {
                   />
               </div>
 
-              <Button type="submit" disabled={form.formState.isSubmitting}>
+              <Button type="submit" disabled={!form.formState.isValid || form.formState.isSubmitting}>
                 {form.formState.isSubmitting ? "Creating Task..." : "Create Task"}
               </Button>
             </form>
