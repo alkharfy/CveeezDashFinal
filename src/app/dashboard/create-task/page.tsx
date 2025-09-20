@@ -237,8 +237,8 @@ export default function CreateTaskPage() {
                           <FormControl>
                             <SelectTrigger>
                               <SelectValue placeholder={isUsersLoading ? "Loading..." : "Select a designer"} />
-                            </Trigger>
-                          </FormControl>
+                            </SelectTrigger>
+                            </FormControl>
                           <SelectContent>
                              {designers.map(des => (
                                 <SelectItem key={des.uid} value={des.uid}>{des.displayName}</SelectItem>
@@ -262,5 +262,3 @@ export default function CreateTaskPage() {
     </div>
   );
 }
-
-    
