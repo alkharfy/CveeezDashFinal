@@ -24,8 +24,8 @@ export default function MyTasksPage() {
         setLoading(true);
         
         let q;
-        // The query for 'moderator' was causing an index error.
-        // It has been simplified to order by 'createdAt' which is supported by default single-field indexes.
+        // Queries for moderators and designers are simplified to order by 'createdAt' 
+        // which is supported by default single-field indexes, avoiding composite index errors.
         if (user.role === 'moderator') {
           q = query(
             collection(db, "tasks"), 
