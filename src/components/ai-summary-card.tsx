@@ -70,3 +70,5 @@ export default function AiSummaryCard({ tasks }: AiSummaryCardProps) {
     </Card>
   );
 }
+
+    
