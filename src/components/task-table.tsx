@@ -46,19 +46,35 @@ const roleIcons = {
 
 const UserAvatar = ({ uid }: { uid: string | null | undefined }) => {
     const [user, setUser] = useState<User | null>(null);
+    const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        if (!uid) return;
+        if (!uid) {
+            setLoading(false);
+            return;
+        };
         const fetchUser = async () => {
-            const userDoc = await getDoc(doc(db, "users", uid));
-            if (userDoc.exists()) {
-                setUser(userDoc.data() as User);
+            setLoading(true);
+            try {
+                const userDoc = await getDoc(doc(db, "users", uid));
+                if (userDoc.exists()) {
+                    setUser(userDoc.data() as User);
+                } else {
+                    setUser(null);
+                }
+            } catch (error) {
+                console.error("Error fetching user:", error);
+                setUser(null);
+            } finally {
+                setLoading(false);
             }
         };
         fetchUser();
     }, [uid]);
 
-    if (!user) return <Avatar className="h-6 w-6 border-2 border-background"><Skeleton className="h-full w-full rounded-full" /></Avatar>;
+    if (loading || !user) {
+      return <Avatar className="h-6 w-6 border-2 border-background"><Skeleton className="h-full w-full rounded-full" /></Avatar>;
+    }
 
     const getInitials = (name?: string) => {
         if (!name) return '?';
@@ -147,5 +163,3 @@ export default function TaskTable({ tasks, loading }: { tasks: Task[], loading?:
     </Table>
   );
 }
-
-    
