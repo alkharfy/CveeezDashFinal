@@ -13,7 +13,7 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { format } from 'date-fns';
 
-export default function UserManagementPage({ params }: { params: any }) {
+export default function UserManagementPage({ params }: { params: { slug: string[] } }) {
   const { user: currentUser, isLoading: isAuthLoading } = useAuth();
   const router = useRouter();
   const [users, setUsers] = useState<User[]>([]);
