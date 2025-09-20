@@ -13,7 +13,7 @@ import { db } from '@/lib/firebase';
 import { Skeleton } from '@/components/ui/skeleton';
 
 export default function DashboardPage() {
-  const { user } = useAuth();
+  const { user, isLoading: isAuthLoading } = useAuth();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [userTasks, setUserTasks] = useState<Task[]>([]);
   const [recentTasks, setRecentTasks] = useState<Task[]>([]);
@@ -96,7 +96,7 @@ export default function DashboardPage() {
     }
   }, [user]);
 
-  if (loading || !user || !stats) {
+  if (isAuthLoading || loading || !user || !stats) {
     return (
         <div className="flex-1 space-y-4">
           <div className="flex items-center justify-between space-y-2">
@@ -241,5 +241,3 @@ export default function DashboardPage() {
     </div>
   );
 }
-
-    
