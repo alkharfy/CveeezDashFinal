@@ -43,16 +43,16 @@ export default function DashboardLayout({
 
   return (
     <SidebarProvider>
-      <div className="min-h-screen">
+      <div className="flex min-h-screen">
         <Sidebar collapsible="icon">
           <SidebarNav />
         </Sidebar>
-        <SidebarInset>
+        <div className="flex-1 flex flex-col">
           <DashboardHeader />
-          <main className="p-4 sm:p-6 lg:p-8">
+          <main className="p-4 sm:p-6 lg:p-8 flex-1">
             {children}
           </main>
-        </SidebarInset>
+        </div>
       </div>
     </SidebarProvider>
   );
