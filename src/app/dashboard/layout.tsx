@@ -26,16 +26,23 @@ export default function DashboardLayout({
   if (isLoading || !user) {
     return (
       <div className="flex h-screen w-full">
-        <div className="w-64 border-r p-4 space-y-4">
+        <div className="hidden md:flex w-64 border-r p-4 space-y-4 flex-col">
             <Skeleton className="h-10 w-3/4" />
-            <Skeleton className="h-8 w-full" />
-            <Skeleton className="h-8 w-full" />
-            <Skeleton className="h-8 w-full" />
+            <div className="mt-4 space-y-2">
+              <Skeleton className="h-8 w-full" />
+              <Skeleton className="h-8 w-full" />
+              <Skeleton className="h-8 w-full" />
+            </div>
         </div>
         <div className="flex-1 p-6 space-y-4">
-            <Skeleton className="h-12 w-1/4" />
-            <Skeleton className="h-48 w-full" />
-            <Skeleton className="h-48 w-full" />
+            <header className="flex justify-between items-center">
+              <Skeleton className="h-12 w-1/4" />
+              <Skeleton className="h-10 w-10 rounded-full" />
+            </header>
+            <div className="space-y-4">
+              <Skeleton className="h-48 w-full" />
+              <Skeleton className="h-48 w-full" />
+            </div>
         </div>
       </div>
     );
