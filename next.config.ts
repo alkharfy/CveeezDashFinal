@@ -31,15 +31,6 @@ const nextConfig: NextConfig = {
       },
     ],
   },
-  webpack: (
-    config,
-    { buildId, dev, isServer, defaultLoaders, nextRuntime, webpack }
-  ) => {
-    if (isServer) {
-      config.externals.push('handlebars');
-    }
-    return config
-  },
 };
 
 export default nextConfig;
