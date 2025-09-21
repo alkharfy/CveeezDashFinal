@@ -152,7 +152,7 @@ export default function CreateTaskPage() {
                       <FormControl>
                         <SelectTrigger>
                           <SelectValue placeholder="Select a priority" />
-                        </SelectTrigger>
+                        </Trigger>
                       </FormControl>
                       <SelectContent>
                         <SelectItem value="low">Low</SelectItem>
