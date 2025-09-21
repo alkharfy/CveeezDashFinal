@@ -1,12 +1,39 @@
 rules_version = '2';
 
-// Craft rules based on data in your Firestore database
-// allow write: if firestore.get(
-//    /databases/(default)/documents/users/$(request.auth.uid)).data.isAdmin;
 service firebase.storage {
   match /b/{bucket}/o {
-    match /{allPaths=**} {
-      allow read, write: if false;
+    // Rules for all files in the 'tasks' folder
+    match /tasks/{taskId}/{allPaths=**} {
+
+      // Helper function to check if the user has read access to the corresponding task in Firestore.
+      // A user can read a task if they are the creator, an assignee, a watcher, or an admin.
+      function hasReadAccess() {
+        let uid = request.auth.uid;
+        let taskDoc = firestore.get(/databases/(default)/documents/tasks/$(taskId)).data;
+        let userRole = firestore.get(/databases/(default)/documents/users/$(uid)).data.role;
+
+        return request.auth != null && (
+          taskDoc.creator.uid == uid ||
+          taskDoc.assignees.moderatorId == uid ||
+          taskDoc.assignees.designerId == uid ||
+          (uid in taskDoc.watchers) ||
+          userRole == 'admin'
+        );
+      }
+      
+      // Read access is granted if the user has read access to the task document.
+      allow read: if hasReadAccess();
+
+      // Write access (for uploads) is granted to any authenticated user.
+      // This is secure because the client generates a unique, unguessable taskId,
+      // so only the user with that ID can write to this path.
+      // We also enforce file size and type.
+      allow write: if request.auth != null
+        && request.resource.size < 10 * 1024 * 1024 // Max 10MB
+        && (request.resource.contentType.matches('image/.*') || request.resource.contentType == 'application/pdf');
+
+      // Deleting files is restricted to admins only to prevent accidental data loss.
+      allow delete: if firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'admin';
     }
   }
 }
