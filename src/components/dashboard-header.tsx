@@ -21,7 +21,7 @@ export default function DashboardHeader() {
       <div className="flex items-center gap-4">
         {canCreateTask && (
             <Link href="/dashboard/create-task" passHref>
-                <Button size="sm" className="hidden sm:flex">
+                <Button size="sm" className="flex items-center bg-primary text-primary-foreground hover:bg-primary/90">
                     <PlusCircle className="mr-2 h-4 w-4" />
                     Create Task
                 </Button>
@@ -32,5 +32,3 @@ export default function DashboardHeader() {
     </header>
   );
 }
-
-    
