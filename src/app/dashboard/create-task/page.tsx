@@ -8,7 +8,6 @@ import {
   Typography,
   Card,
   CardContent,
-  Grid, // ✅ Grid من MUI
   MenuItem,
   Select,
   InputLabel,
@@ -20,8 +19,8 @@ import {
   Snackbar,
   Alert,
   Divider,
-  CircularProgress, // ✅ تم الاستيراد
-  FormControlLabel, // ✅ تم الاستيراد
+  CircularProgress,
+  FormControlLabel,
 } from '@mui/material';
 import {
   PersonOutline,
@@ -97,10 +96,10 @@ const CreateTaskPage: React.FC = () => {
   const [taskDate, setTaskDate] = useState<Date>(new Date());
   const [taskId, setTaskId] = useState('');
 
-  const [designer, setDesigner] = useState<string | null>(null);
-  const [moderator, setModerator] = useState<string | null>(null);
-  const [waSrc, setWaSrc] = useState<string | null>(null);
-  const [payMethod, setPayMethod] = useState<string | null>(null);
+  const [designer, setDesigner] = useState<string>('');
+  const [moderator, setModerator] = useState<string>('');
+  const [waSrc, setWaSrc] = useState<string>('');
+  const [payMethod, setPayMethod] = useState<string>('');
 
   const [serviceItems, setServiceItems] = useState<TaskServiceItem[]>([]);
   const [skills, setSkills] = useState<string[]>([]);
@@ -183,12 +182,13 @@ const CreateTaskPage: React.FC = () => {
 
   // Generate new task ID
   const newId = useCallback(() => {
-    const newDocRef = doc(db, 'tasks');
+    const newDocRef = doc(collection(db, 'tasks'));
     setTaskId(newDocRef.id);
   }, []);
 
-  // Load users
+  // Load users and generate ID on initial mount
   useEffect(() => {
+    newId();
     const loadUsers = async () => {
       try {
         const dsSnapshot = await getDocs(query(collection(db, 'users'), where('role', '==', 'designer')));
@@ -197,13 +197,13 @@ const CreateTaskPage: React.FC = () => {
         setDesigners(
           dsSnapshot.docs.map((d) => ({
             uid: d.id,
-            name: d.data().name || d.data().email || 'Designer',
+            name: d.data().displayName || d.data().email || 'Designer',
           }))
         );
         setModerators(
           msSnapshot.docs.map((d) => ({
             uid: d.id,
-            name: d.data().name || d.data().email || 'Moderator',
+            name: d.data().displayName || d.data().email || 'Moderator',
           }))
         );
       } catch (e: any) {
@@ -213,7 +213,7 @@ const CreateTaskPage: React.FC = () => {
       }
     };
     loadUsers();
-  }, []);
+  }, [newId]);
 
   // Reset form
   const reset = useCallback(() => {
@@ -230,10 +230,10 @@ const CreateTaskPage: React.FC = () => {
     setTotal('0');
     setPaid('0');
     setRemaining('0');
-    setDesigner(null);
-    setModerator(null);
-    setWaSrc(null);
-    setPayMethod(null);
+    setDesigner('');
+    setModerator('');
+    setWaSrc('');
+    setPayMethod('');
     setServiceItems([]);
     setSkills([]);
     setExps([]);
@@ -257,11 +257,11 @@ const CreateTaskPage: React.FC = () => {
       return;
     }
 
+    setSubmitting(true);
     try {
       const uid = auth.currentUser?.uid;
       if (!uid) throw new Error('User not authenticated');
-
-      if (!taskId) newId();
+      if (!taskId) throw new Error('Task ID is not set');
 
       const data = {
         taskId,
@@ -309,7 +309,6 @@ const CreateTaskPage: React.FC = () => {
         status: 'new',
       };
 
-      setSubmitting(true);
       await setDoc(doc(db, 'tasks', taskId), data);
       setSnackbar({ open: true, message: 'تم حفظ البيانات بنجاح ✅', severity: 'success' });
       reset();
@@ -361,10 +360,9 @@ const CreateTaskPage: React.FC = () => {
               بيانات العميل
             </Typography>
 
-            {/* ✅ تم إصلاح Grid: استخدم Grid كحاوية */}
-            <Grid container spacing={2}>
-              {/* ✅ تم إصلاح Grid: استخدم Grid كعنصر فرعي */}
-              <Grid item xs={12} md={6}>
+            {/* ✅ تم استبدال Grid بـ Box */}
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2, mb: 2 }}>
+              <Box>
                 <TextField
                   label="الاسم"
                   value={name}
@@ -373,8 +371,8 @@ const CreateTaskPage: React.FC = () => {
                   fullWidth
                   InputProps={{ startAdornment: <PersonOutline /> }}
                 />
-              </Grid>
-              <Grid item xs={12} md={6}>
+              </Box>
+              <Box>
                 <FormControl fullWidth>
                   <InputLabel>مصدر واتساب</InputLabel>
                   <Select value={waSrc} onChange={(e) => setWaSrc(e.target.value as string)}>
@@ -385,9 +383,11 @@ const CreateTaskPage: React.FC = () => {
                     ))}
                   </Select>
                 </FormControl>
-              </Grid>
+              </Box>
+            </Box>
 
-              <Grid item xs={12} md={6}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2, mb: 2 }}>
+              <Box>
                 <TextField
                   label="المسمى الوظيفي"
                   value={jobTitle}
@@ -395,8 +395,8 @@ const CreateTaskPage: React.FC = () => {
                   fullWidth
                   InputProps={{ startAdornment: <WorkOutline /> }}
                 />
-              </Grid>
-              <Grid item xs={12} md={6}>
+              </Box>
+              <Box>
                 <TextField
                   label="رقم التليفون"
                   value={phone}
@@ -408,9 +408,11 @@ const CreateTaskPage: React.FC = () => {
                   error={!!validatePhone(phone)}
                   helperText={validatePhone(phone)}
                 />
-              </Grid>
+              </Box>
+            </Box>
 
-              <Grid item xs={12} md={6}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2, mb: 2 }}>
+              <Box>
                 <TextField
                   label="البريد الإلكتروني"
                   value={email}
@@ -421,8 +423,8 @@ const CreateTaskPage: React.FC = () => {
                   error={!!validateEmail(email)}
                   helperText={validateEmail(email)}
                 />
-              </Grid>
-              <Grid item xs={12} md={6}>
+              </Box>
+              <Box>
                 <TextField
                   label="رقم الواتساب"
                   value={whatsapp}
@@ -431,19 +433,21 @@ const CreateTaskPage: React.FC = () => {
                   type="tel"
                   InputProps={{ startAdornment: <Message /> }}
                 />
-              </Grid>
+              </Box>
+            </Box>
 
-              <Grid item xs={12}>
-                <TextField
-                  label="العنوان"
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  fullWidth
-                  InputProps={{ startAdornment: <LocationOnOutlined /> }}
-                />
-              </Grid>
+            <Box sx={{ mb: 2 }}>
+              <TextField
+                label="العنوان"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                fullWidth
+                InputProps={{ startAdornment: <LocationOnOutlined /> }}
+              />
+            </Box>
 
-              <Grid item xs={12} md={9}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '3fr 1fr' }, gap: 2, mb: 2 }}>
+              <Box>
                 <TextField
                   label="المهارات (نص حر)"
                   value={skillsText}
@@ -451,8 +455,8 @@ const CreateTaskPage: React.FC = () => {
                   fullWidth
                   InputProps={{ startAdornment: <StarBorder /> }}
                 />
-              </Grid>
-              <Grid item xs={12} md={3}>
+              </Box>
+              <Box>
                 <Button
                   variant="outlined"
                   startIcon={<Add />}
@@ -462,247 +466,248 @@ const CreateTaskPage: React.FC = () => {
                       setSkills((prev) => [...prev, skill.trim()]);
                     }
                   }}
+                  fullWidth
                 >
                   إضافة مهارة
                 </Button>
-              </Grid>
+              </Box>
+            </Box>
 
-              {skills.length > 0 && (
-                <Grid item xs={12}>
+            {skills.length > 0 && (
+              <Box sx={{ mb: 2 }}>
+                <Box>
+                  {skills.map((skill, i) => (
+                    <Chip
+                      key={i}
+                      label={skill}
+                      onDelete={() => setSkills((prev) => prev.filter((_, idx) => idx !== i))}
+                      sx={{ m: 0.5 }}
+                    />
+                  ))}
+                </Box>
+              </Box>
+            )}
+
+            <Box sx={{ mb: 2 }}>
+              <TextField
+                label="الخبرات (نص حر)"
+                value={experienceText}
+                onChange={(e) => setExperienceText(e.target.value)}
+                multiline
+                rows={3}
+                fullWidth
+                InputProps={{ startAdornment: <WorkOutline /> }}
+              />
+            </Box>
+
+            <Box sx={{ mb: 2 }}>
+              <Box display="flex" alignItems="center">
+                <Typography variant="subtitle1" fontWeight="bold">
+                  خبرات تفصيلية
+                </Typography>
+                <IconButton
+                  onClick={() => {
+                    const now = new Date();
+                    setExps((prev) => [
+                      ...prev,
+                      {
+                        companyName: '',
+                        jobTitle: '',
+                        startMonth: months[now.getMonth()],
+                        startYear: now.getFullYear().toString(),
+                        endMonth: months[now.getMonth()],
+                        endYear: now.getFullYear().toString(),
+                        isCurrent: false,
+                        notes: '',
+                      },
+                    ]);
+                  }}
+                >
+                  <Add />
+                </IconButton>
+              </Box>
+            </Box>
+
+            {exps.map((exp, i) => (
+              <Card key={i} variant="outlined" sx={{ p: 2, mb: 2 }}>
+                {/* ✅ تم استبدال Grid بـ Box */}
+                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2, mb: 2 }}>
                   <Box>
-                    {skills.map((skill, i) => (
-                      <Chip
-                        key={i}
-                        label={skill}
-                        onDelete={() => setSkills((prev) => prev.filter((_, idx) => idx !== i))}
-                        sx={{ m: 0.5 }}
-                      />
-                    ))}
+                    <TextField
+                      label="اسم الشركة"
+                      value={exp.companyName}
+                      onChange={(e) => {
+                        const newExps = [...exps];
+                        newExps[i].companyName = e.target.value;
+                        setExps(newExps);
+                      }}
+                      fullWidth
+                    />
                   </Box>
-                </Grid>
-              )}
+                  <Box>
+                    <TextField
+                      label="المسمى الوظيفي بالشركة"
+                      value={exp.jobTitle}
+                      onChange={(e) => {
+                        const newExps = [...exps];
+                        newExps[i].jobTitle = e.target.value;
+                        setExps(newExps);
+                      }}
+                      fullWidth
+                    />
+                  </Box>
+                </Box>
 
-              <Grid item xs={12}>
-                <TextField
-                  label="الخبرات (نص حر)"
-                  value={experienceText}
-                  onChange={(e) => setExperienceText(e.target.value)}
-                  multiline
-                  rows={3}
-                  fullWidth
-                  InputProps={{ startAdornment: <WorkOutline /> }}
-                />
-              </Grid>
+                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr 1fr' }, gap: 2, mb: 2 }}>
+                  <Box>
+                    <FormControl fullWidth>
+                      <InputLabel>بداية (شهر)</InputLabel>
+                      <Select
+                        value={exp.startMonth}
+                        onChange={(e) => {
+                          const newExps = [...exps];
+                          newExps[i].startMonth = e.target.value as string;
+                          setExps(newExps);
+                        }}
+                      >
+                        {months.map((m) => (
+                          <MenuItem key={m} value={m}>
+                            {m}
+                          </MenuItem>
+                        ))}
+                      </Select>
+                    </FormControl>
+                  </Box>
+                  <Box>
+                    <FormControl fullWidth>
+                      <InputLabel>بداية (سنة)</InputLabel>
+                      <Select
+                        value={exp.startYear}
+                        onChange={(e) => {
+                          const newExps = [...exps];
+                          newExps[i].startYear = e.target.value as string;
+                          setExps(newExps);
+                        }}
+                      >
+                        {years.map((y) => (
+                          <MenuItem key={y} value={y}>
+                            {y}
+                          </MenuItem>
+                        ))}
+                      </Select>
+                    </FormControl>
+                  </Box>
+                  <Box>
+                    <FormControlLabel
+                      control={
+                        <Switch
+                          checked={exp.isCurrent}
+                          onChange={(e) => {
+                            const newExps = [...exps];
+                            newExps[i].isCurrent = e.target.checked;
+                            setExps(newExps);
+                          }}
+                        />
+                      }
+                      label="حاليًا"
+                    />
+                  </Box>
+                </Box>
 
-              <Grid item xs={12}>
-                <Box display="flex" alignItems="center">
-                  <Typography variant="subtitle1" fontWeight="bold">
-                    خبرات تفصيلية
-                  </Typography>
-                  <IconButton
-                    onClick={() => {
-                      const now = new Date();
-                      setExps((prev) => [
-                        ...prev,
-                        {
-                          companyName: '',
-                          jobTitle: '',
-                          startMonth: months[now.getMonth()],
-                          startYear: now.getFullYear().toString(),
-                          endMonth: months[now.getMonth()],
-                          endYear: now.getFullYear().toString(),
-                          isCurrent: false,
-                          notes: '',
-                        },
-                      ]);
+                {!exp.isCurrent && (
+                  <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2, mb: 2 }}>
+                    <Box>
+                      <FormControl fullWidth>
+                        <InputLabel>نهاية (شهر)</InputLabel>
+                        <Select
+                          value={exp.endMonth || ''}
+                          onChange={(e) => {
+                            const newExps = [...exps];
+                            newExps[i].endMonth = e.target.value as string;
+                            setExps(newExps);
+                          }}
+                        >
+                          {months.map((m) => (
+                            <MenuItem key={m} value={m}>
+                              {m}
+                            </MenuItem>
+                          ))}
+                        </Select>
+                      </FormControl>
+                    </Box>
+                    <Box>
+                      <FormControl fullWidth>
+                        <InputLabel>نهاية (سنة)</InputLabel>
+                        <Select
+                          value={exp.endYear || ''}
+                          onChange={(e) => {
+                            const newExps = [...exps];
+                            newExps[i].endYear = e.target.value as string;
+                            setExps(newExps);
+                          }}
+                        >
+                          {years.map((y) => (
+                            <MenuItem key={y} value={y}>
+                              {y}
+                            </MenuItem>
+                          ))}
+                        </Select>
+                      </FormControl>
+                    </Box>
+                  </Box>
+                )}
+
+                <Box sx={{ mb: 2 }}>
+                  <TextField
+                    label="ملاحظات"
+                    value={exp.notes}
+                    onChange={(e) => {
+                      const newExps = [...exps];
+                      newExps[i].notes = e.target.value;
+                      setExps(newExps);
                     }}
+                    multiline
+                    rows={2}
+                    fullWidth
+                  />
+                </Box>
+
+                <Box>
+                  <IconButton
+                    onClick={() => setExps((prev) => prev.filter((_, idx) => idx !== i))}
+                    color="error"
                   >
-                    <Add />
+                    <DeleteOutline />
                   </IconButton>
                 </Box>
-              </Grid>
+              </Card>
+            ))}
 
-              {exps.map((exp, i) => (
-                <Grid item xs={12} key={i}>
-                  <Card variant="outlined" sx={{ p: 2, mb: 2 }}>
-                    {/* ✅ تم إصلاح Grid داخل الخبرات */}
-                    <Grid container spacing={2}>
-                      <Grid item xs={12} md={6}>
-                        <TextField
-                          label="اسم الشركة"
-                          value={exp.companyName}
-                          onChange={(e) => {
-                            const newExps = [...exps];
-                            newExps[i].companyName = e.target.value;
-                            setExps(newExps);
-                          }}
-                          fullWidth
-                        />
-                      </Grid>
-                      <Grid item xs={12} md={6}>
-                        <TextField
-                          label="المسمى الوظيفي بالشركة"
-                          value={exp.jobTitle}
-                          onChange={(e) => {
-                            const newExps = [...exps];
-                            newExps[i].jobTitle = e.target.value;
-                            setExps(newExps);
-                          }}
-                          fullWidth
-                        />
-                      </Grid>
-
-                      <Grid item xs={12} md={4}>
-                        <FormControl fullWidth>
-                          <InputLabel>بداية (شهر)</InputLabel>
-                          <Select
-                            value={exp.startMonth}
-                            onChange={(e) => {
-                              const newExps = [...exps];
-                              newExps[i].startMonth = e.target.value as string;
-                              setExps(newExps);
-                            }}
-                          >
-                            {months.map((m) => (
-                              <MenuItem key={m} value={m}>
-                                {m}
-                              </MenuItem>
-                            ))}
-                          </Select>
-                        </FormControl>
-                      </Grid>
-                      <Grid item xs={12} md={4}>
-                        <FormControl fullWidth>
-                          <InputLabel>بداية (سنة)</InputLabel>
-                          <Select
-                            value={exp.startYear}
-                            onChange={(e) => {
-                              const newExps = [...exps];
-                              newExps[i].startYear = e.target.value as string;
-                              setExps(newExps);
-                            }}
-                          >
-                            {years.map((y) => (
-                              <MenuItem key={y} value={y}>
-                                {y}
-                              </MenuItem>
-                            ))}
-                          </Select>
-                        </FormControl>
-                      </Grid>
-                      <Grid item xs={12} md={4}>
-                        <FormControlLabel
-                          control={
-                            <Switch
-                              checked={exp.isCurrent}
-                              onChange={(e) => {
-                                const newExps = [...exps];
-                                newExps[i].isCurrent = e.target.checked;
-                                setExps(newExps);
-                              }}
-                            />
-                          }
-                          label="حاليًا"
-                        />
-                      </Grid>
-
-                      {!exp.isCurrent && (
-                        <>
-                          <Grid item xs={12} md={6}>
-                            <FormControl fullWidth>
-                              <InputLabel>نهاية (شهر)</InputLabel>
-                              <Select
-                                value={exp.endMonth || ''}
-                                onChange={(e) => {
-                                  const newExps = [...exps];
-                                  newExps[i].endMonth = e.target.value as string;
-                                  setExps(newExps);
-                                }}
-                              >
-                                {months.map((m) => (
-                                  <MenuItem key={m} value={m}>
-                                    {m}
-                                  </MenuItem>
-                                ))}
-                              </Select>
-                            </FormControl>
-                          </Grid>
-                          <Grid item xs={12} md={6}>
-                            <FormControl fullWidth>
-                              <InputLabel>نهاية (سنة)</InputLabel>
-                              <Select
-                                value={exp.endYear || ''}
-                                onChange={(e) => {
-                                  const newExps = [...exps];
-                                  newExps[i].endYear = e.target.value as string;
-                                  setExps(newExps);
-                                }}
-                              >
-                                {years.map((y) => (
-                                  <MenuItem key={y} value={y}>
-                                    {y}
-                                  </MenuItem>
-                                ))}
-                              </Select>
-                            </FormControl>
-                          </Grid>
-                        </>
-                      )}
-
-                      <Grid item xs={12}>
-                        <TextField
-                          label="ملاحظات"
-                          value={exp.notes}
-                          onChange={(e) => {
-                            const newExps = [...exps];
-                            newExps[i].notes = e.target.value;
-                            setExps(newExps);
-                          }}
-                          multiline
-                          rows={2}
-                          fullWidth
-                        />
-                      </Grid>
-
-                      <Grid item xs={12}>
-                        <IconButton
-                          onClick={() => setExps((prev) => prev.filter((_, idx) => idx !== i))}
-                          color="error"
-                        >
-                          <DeleteOutline />
-                        </IconButton>
-                      </Grid>
-                    </Grid>
-                  </Card>
-                </Grid>
-              ))}
-
-              <Grid item xs={12}>
-                <TextField
-                  label="تاريخ المهمة"
-                  value={`${taskDate.getDate().toString().padStart(2, '0')}/${(taskDate.getMonth() + 1)
-                    .toString()
-                    .padStart(2, '0')}/${taskDate.getFullYear()}`}
-                  fullWidth
-                  InputProps={{ endAdornment: <CalendarToday /> }}
-                  onClick={() => {
-                    // You'd use a DatePicker modal here
-                  }}
-                />
-                <input
-                  type="date"
-                  value={taskDate.toISOString().split('T')[0]}
-                  onChange={(e) => setTaskDate(new Date(e.target.value))}
-                  style={{ display: 'none' }}
-                  id="taskDateInput"
-                />
-                <label htmlFor="taskDateInput">
-                  <Button variant="outlined" fullWidth>
-                    اختر التاريخ
-                  </Button>
-                </label>
-              </Grid>
-            </Grid>
+            <Box>
+              <TextField
+                label="تاريخ المهمة"
+                value={`${taskDate.getDate().toString().padStart(2, '0')}/${(taskDate.getMonth() + 1)
+                  .toString()
+                  .padStart(2, '0')}/${taskDate.getFullYear()}`}
+                fullWidth
+                InputProps={{ endAdornment: <CalendarToday /> }}
+                onClick={() => {
+                  // You'd use a DatePicker modal here
+                }}
+              />
+              <input
+                type="date"
+                value={taskDate.toISOString().split('T')[0]}
+                onChange={(e) => setTaskDate(new Date(e.target.value))}
+                style={{ display: 'none' }}
+                id="taskDateInput"
+              />
+              <label htmlFor="taskDateInput">
+                <Button variant="outlined" fullWidth>
+                  اختر التاريخ
+                </Button>
+              </label>
+            </Box>
           </CardContent>
         </Card>
 
@@ -715,9 +720,9 @@ const CreateTaskPage: React.FC = () => {
 
             {serviceItems.map((item, i) => (
               <Card key={i} variant="outlined" sx={{ p: 2, mb: 2 }}>
-                {/* ✅ تم إصلاح Grid */}
-                <Grid container spacing={2} alignItems="center">
-                  <Grid item xs={12} md={4}>
+                {/* ✅ تم استبدال Grid بـ Box */}
+                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr 1fr' }, gap: 2, mb: 2, alignItems: 'center' }}>
+                  <Box>
                     <FormControl fullWidth>
                       <InputLabel>الخدمة</InputLabel>
                       <Select
@@ -735,8 +740,8 @@ const CreateTaskPage: React.FC = () => {
                         ))}
                       </Select>
                     </FormControl>
-                  </Grid>
-                  <Grid item xs={12} md={4}>
+                  </Box>
+                  <Box>
                     <FormControl fullWidth>
                       <InputLabel>اللغة</InputLabel>
                       <Select
@@ -754,8 +759,8 @@ const CreateTaskPage: React.FC = () => {
                         ))}
                       </Select>
                     </FormControl>
-                  </Grid>
-                  <Grid item xs={12} md={3}>
+                  </Box>
+                  <Box>
                     <FormControl fullWidth>
                       <InputLabel>وقت التسليم</InputLabel>
                       <Select
@@ -773,29 +778,30 @@ const CreateTaskPage: React.FC = () => {
                         ))}
                       </Select>
                     </FormControl>
-                  </Grid>
-                  <Grid item xs={12} md={1}>
-                    <IconButton
-                      onClick={() => setServiceItems((prev) => prev.filter((_, idx) => idx !== i))}
-                      color="error"
-                    >
-                      <DeleteOutline />
-                    </IconButton>
-                  </Grid>
+                  </Box>
+                </Box>
 
-                  <Grid item xs={12}>
-                    <TextField
-                      label="ملاحظات (اختياري)"
-                      value={item.notes}
-                      onChange={(e) => {
-                        const newItems = [...serviceItems];
-                        newItems[i].notes = e.target.value;
-                        setServiceItems(newItems);
-                      }}
-                      fullWidth
-                    />
-                  </Grid>
-                </Grid>
+                <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}>
+                  <IconButton
+                    onClick={() => setServiceItems((prev) => prev.filter((_, idx) => idx !== i))}
+                    color="error"
+                  >
+                    <DeleteOutline />
+                  </IconButton>
+                </Box>
+
+                <Box>
+                  <TextField
+                    label="ملاحظات (اختياري)"
+                    value={item.notes}
+                    onChange={(e) => {
+                      const newItems = [...serviceItems];
+                      newItems[i].notes = e.target.value;
+                      setServiceItems(newItems);
+                    }}
+                    fullWidth
+                  />
+                </Box>
               </Card>
             ))}
 
@@ -820,9 +826,9 @@ const CreateTaskPage: React.FC = () => {
             <Typography variant="h6" fontWeight="bold" gutterBottom>
               التعيين
             </Typography>
-            {/* ✅ تم إصلاح Grid */}
-            <Grid container spacing={2}>
-              <Grid item xs={12} md={6}>
+            {/* ✅ تم استبدال Grid بـ Box */}
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2 }}>
+              <Box>
                 <FormControl fullWidth>
                   <InputLabel>المصمم</InputLabel>
                   <Select value={designer} onChange={(e) => setDesigner(e.target.value as string)}>
@@ -833,8 +839,8 @@ const CreateTaskPage: React.FC = () => {
                     ))}
                   </Select>
                 </FormControl>
-              </Grid>
-              <Grid item xs={12} md={6}>
+              </Box>
+              <Box>
                 <FormControl fullWidth>
                   <InputLabel>المودريتور</InputLabel>
                   <Select value={moderator} onChange={(e) => setModerator(e.target.value as string)}>
@@ -845,8 +851,8 @@ const CreateTaskPage: React.FC = () => {
                     ))}
                   </Select>
                 </FormControl>
-              </Grid>
-            </Grid>
+              </Box>
+            </Box>
           </CardContent>
         </Card>
 
@@ -856,9 +862,9 @@ const CreateTaskPage: React.FC = () => {
             <Typography variant="h6" fontWeight="bold" gutterBottom>
               الجزء المالي
             </Typography>
-            {/* ✅ تم إصلاح Grid */}
-            <Grid container spacing={2}>
-              <Grid item xs={12} md={6}>
+            {/* ✅ تم استبدال Grid بـ Box */}
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2, mb: 2 }}>
+              <Box>
                 <TextField
                   label="الإجمالي"
                   value={total}
@@ -868,8 +874,8 @@ const CreateTaskPage: React.FC = () => {
                   type="number"
                   InputProps={{ startAdornment: <CalculateOutlined /> }}
                 />
-              </Grid>
-              <Grid item xs={12} md={6}>
+              </Box>
+              <Box>
                 <TextField
                   label="المدفوع"
                   value={paid}
@@ -879,8 +885,11 @@ const CreateTaskPage: React.FC = () => {
                   type="number"
                   InputProps={{ startAdornment: <PaymentsOutlined /> }}
                 />
-              </Grid>
-              <Grid item xs={12} md={6}>
+              </Box>
+            </Box>
+
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2, mb: 2 }}>
+              <Box>
                 <TextField
                   label="المتبقي"
                   value={remaining}
@@ -889,8 +898,8 @@ const CreateTaskPage: React.FC = () => {
                   type="number"
                   InputProps={{ startAdornment: <SavingsOutlined /> }}
                 />
-              </Grid>
-              <Grid item xs={12} md={6}>
+              </Box>
+              <Box>
                 <FormControl fullWidth>
                   <InputLabel>طريقة الدفع</InputLabel>
                   <Select value={payMethod} onChange={(e) => setPayMethod(e.target.value as string)}>
@@ -901,11 +910,12 @@ const CreateTaskPage: React.FC = () => {
                     ))}
                   </Select>
                 </FormControl>
-              </Grid>
-              <Grid item xs={12}>
-                <TextField label="العملة" value="EGP" disabled fullWidth />
-              </Grid>
-            </Grid>
+              </Box>
+            </Box>
+
+            <Box>
+              <TextField label="العملة" value="EGP" disabled fullWidth />
+            </Box>
           </CardContent>
         </Card>
 
@@ -1055,7 +1065,7 @@ const CreateTaskPage: React.FC = () => {
                         }}
                         onClick={() => setImages((prev) => prev.filter((_, idx) => idx !== i))}
                       >
-                        <Close fontSize="small" />
+                        <Close fontSize="small" /> {/* ✅ تم إصلاح fontSize */}
                       </IconButton>
                     </Box>
                   ))}
