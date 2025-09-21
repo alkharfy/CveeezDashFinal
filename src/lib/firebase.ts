@@ -1,8 +1,24 @@
 
 import { initializeApp, getApps, getApp, FirebaseApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
-import { getFirestore, initializeFirestore } from "firebase/firestore";
-import { getStorage } from "firebase/storage";
+import {
+  getFirestore,
+  initializeFirestore,
+  serverTimestamp,
+  Timestamp,
+  doc,
+  setDoc,
+  getDocs,
+  query,
+  collection,
+  where,
+} from "firebase/firestore";
+import {
+  getStorage,
+  ref,
+  uploadBytes,
+  getDownloadURL
+} from "firebase/storage";
 import { getMessaging } from "firebase/messaging";
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "firebase/app-check";
 
@@ -35,4 +51,23 @@ export const initializeAppCheckOnClient = () => {
   }
 };
 
-export { app, auth, db, storage, messaging };
+export {
+  app,
+  auth,
+  db,
+  storage,
+  messaging,
+  // firestore
+  serverTimestamp,
+  Timestamp,
+  doc,
+  setDoc,
+  getDocs,
+  query,
+  collection,
+  where,
+  // storage
+  ref,
+  uploadBytes,
+  getDownloadURL,
+};
