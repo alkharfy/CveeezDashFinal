@@ -2,38 +2,52 @@ rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
-    // Rules for all files in the 'tasks' folder
     match /tasks/{taskId}/{allPaths=**} {
 
-      // Helper function to check if the user has read access to the corresponding task in Firestore.
-      // A user can read a task if they are the creator, an assignee, a watcher, or an admin.
-      function hasReadAccess() {
-        let uid = request.auth.uid;
-        let taskDoc = firestore.get(/databases/(default)/documents/tasks/$(taskId)).data;
-        let userRole = firestore.get(/databases/(default)/documents/users/$(uid)).data.role;
+      // Helper function to check if the user has a specific role or is an admin.
+      function isRole(role) {
+        return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == role;
+      }
 
-        return request.auth != null && (
-          taskDoc.creator.uid == uid ||
-          taskDoc.assignees.moderatorId == uid ||
-          taskDoc.assignees.designerId == uid ||
-          (uid in taskDoc.watchers) ||
-          userRole == 'admin'
-        );
+      // Helper function to check if the user is assigned to the task.
+      function isAssignee(task) {
+        return request.auth.uid == task.assignees.moderatorId || request.auth.uid == task.assignees.designerId;
+      }
+
+      // Helper function to check if the user created the task.
+      function isCreator(task) {
+        return request.auth.uid == task.creator.uid;
+      }
+
+      // Helper function to check if the user is watching the task.
+      function isWatcher(task) {
+        return request.auth.uid in task.watchers;
+      }
+
+      // Check if the user has permission to read the task document.
+      function canReadTask(taskId) {
+        let task = get(/databases/$(database)/documents/tasks/$(taskId)).data;
+        return isRole('admin') || isCreator(task) || isAssignee(task) || isWatcher(task);
       }
       
-      // Read access is granted if the user has read access to the task document.
-      allow read: if hasReadAccess();
+      // Check if the user has permission to write to the task document.
+      function canWriteTask(taskId) {
+        // Before the document exists, only an authenticated user can upload.
+        // The unguessable taskId provides security.
+        if (!exists(/databases/$(database)/documents/tasks/$(taskId))) {
+            return request.auth != null;
+        }
+        let task = get(/databases/$(database)/documents/tasks/$(taskId)).data;
+        return isRole('admin') || isCreator(task) || isAssignee(task);
+      }
 
-      // Write access (for uploads) is granted to any authenticated user.
-      // This is secure because the client generates a unique, unguessable taskId,
-      // so only the user with that ID can write to this path.
-      // We also enforce file size and type.
-      allow write: if request.auth != null
-        && request.resource.size < 10 * 1024 * 1024 // Max 10MB
-        && (request.resource.contentType.matches('image/.*') || request.resource.contentType == 'application/pdf');
+      // Allow read access if the user can read the corresponding Firestore document.
+      allow read: if request.auth != null && canReadTask(taskId);
 
-      // Deleting files is restricted to admins only to prevent accidental data loss.
-      allow delete: if firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'admin';
+      // Allow write access (create, update, delete)
+      allow write: if request.auth != null && canWriteTask(taskId) &&
+                  request.resource.size < 10 * 1024 * 1024 &&
+                  (request.resource.contentType.matches('image/.*') || request.resource.contentType.matches('application/.*'));
     }
   }
 }
