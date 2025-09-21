@@ -3,21 +3,26 @@
 
 import { useAuth } from '@/hooks/use-auth';
 import { redirect } from 'next/navigation';
-import { useEffect } from 'react';
 
 export default function Home() {
   const { user, isLoading } = useAuth();
 
-  useEffect(() => {
-    if (!isLoading) {
-      if (user) {
-        redirect('/dashboard');
-      } else {
-        redirect('/login');
-      }
-    }
-  }, [user, isLoading]);
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <p>Loading...</p>
+      </div>
+    );
+  }
 
+  if (user) {
+    redirect('/dashboard');
+  } else {
+    redirect('/login');
+  }
+
+  // This part will likely not be rendered due to redirects, 
+  // but it's good practice to have a fallback.
   return (
     <div className="flex items-center justify-center min-h-screen">
       <p>Loading...</p>

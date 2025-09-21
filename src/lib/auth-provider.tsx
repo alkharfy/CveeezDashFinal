@@ -26,7 +26,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
-      // setIsLoading(true); // This was causing the issue
       if (fbUser) {
         setFirebaseUser(fbUser);
         const idTokenResult = await fbUser.getIdTokenResult();
