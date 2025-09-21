@@ -3,25 +3,23 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
     match /tasks/{taskId}/{allPaths=**} {
-      
-      // A user can read a file if they have read access to the corresponding task document in Firestore.
-      // This is checked by verifying the user's role and relationship to the task (creator, assignee, watcher, or admin).
+      // Allow writes (uploads) if the user is authenticated.
+      // Security is maintained by the client generating a unique, unguessable taskId.
+      allow write: if request.auth != null;
+
+      // Allow reads only if the user has access to the corresponding task document in Firestore.
       // This rule only works AFTER the task document has been created.
       allow read: if request.auth != null && (
-          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'
-          || get(/databases/$(database)/documents/tasks/$(taskId)).data.creator.uid == request.auth.uid
-          || get(/databases/$(database)/documents/tasks/$(taskId)).data.assignees.moderatorId == request.auth.uid
-          || get(/databases/$(database)/documents/tasks/$(taskId)).data.assignees.designerId == request.auth.uid
-          || request.auth.uid in get(/databases/$(database)/documents/tasks/$(taskId)).data.watchers
-      );
-
-      // During task creation, the Firestore document doesn't exist yet.
-      // We allow any authenticated user to write, relying on the client-generated
-      // unguessable `taskId` to scope their permissions to the correct path.
-      // We also enforce file size and type constraints.
-      allow write: if request.auth != null
-        && request.resource.size < 10 * 1024 * 1024
-        && (request.resource.contentType.matches('image/.*') || request.resource.contentType.matches('application/pdf'));
+                    exists(/databases/$(database)/documents/tasks/$(taskId)) && (
+                      let task = get(/databases/$(database)/documents/tasks/$(taskId)).data;
+                      let user = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+                      user.role == 'admin' ||
+                      task.creator.uid == request.auth.uid ||
+                      task.assignees.moderatorId == request.auth.uid ||
+                      task.assignees.designerId == request.auth.uid ||
+                      request.auth.uid in task.watchers
+                    )
+                  );
     }
   }
 }

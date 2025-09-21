@@ -62,7 +62,6 @@ import {
   uploadBytes,
   getDownloadURL,
 } from '@/lib/firebase';
-import { createMinimalTask } from '@/lib/utils';
 import {
   TaskServiceItem,
   ExperienceItem,
