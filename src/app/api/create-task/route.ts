@@ -1,3 +1,4 @@
+
 // src/app/api/create-task/route.ts
 import { NextRequest, NextResponse } from "next/server";
 
@@ -65,7 +66,7 @@ export async function POST(req: NextRequest) {
             fldiZFyxxoSDaXxaJ: phone,
             fld0IBGiqkjMiA5tM: service,
             fldVHr9OPuAEYse97: language,
-            fldZBezqR7ALXDfcz: deliveryDuration, // تأكد من ID الحقل الصحيح (كان عندك R7ALxDfcz؟)
+            fldR7ALxDfczZBezq: deliveryDuration, // Corrected field ID
             fldDtBfB3ELG9wqUO: paymentMethod,
             fldmRbV8PxUvg5UIU: notes,
             fldFOLVVbt9X4TOH1: attachmentUrls,
@@ -90,8 +91,9 @@ export async function POST(req: NextRequest) {
     try { atJson = JSON.parse(atText); } catch { atJson = { raw: atText }; }
 
     if (!atRes.ok) {
+      const errorMessage = atJson?.error?.message || atJson?.error?.type || atRes.statusText;
       return NextResponse.json(
-        { ok: false, error: atJson?.error?.message || atRes.statusText, details: atJson },
+        { ok: false, error: `Airtable Error: ${errorMessage}`, details: atJson },
         { status: atRes.status },
       );
     }
