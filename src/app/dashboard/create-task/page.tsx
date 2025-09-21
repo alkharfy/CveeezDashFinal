@@ -15,7 +15,6 @@ import {
   Chip,
   IconButton,
   Switch,
-  LinearProgress,
   Snackbar,
   Alert,
   Divider,
@@ -28,7 +27,6 @@ import {
   EmailOutlined,
   Message,
   LocationOnOutlined,
-  SchoolOutlined,
   StarBorder,
   WorkOutline,
   CalendarToday,
@@ -39,13 +37,11 @@ import {
   PaymentsOutlined,
   SavingsOutlined,
   UploadFile,
-  InsertDriveFile,
   Close,
   Save,
   Send,
 } from '@mui/icons-material';
 
-// ✅ استيراد وظائف Firebase بشكل صحيح
 import {
   auth,
   db,
@@ -62,11 +58,7 @@ import {
   uploadBytes,
   getDownloadURL,
 } from '@/lib/firebase';
-import {
-  TaskServiceItem,
-  ExperienceItem,
-  UserRef,
-} from '@/types';
+import type { TaskServiceItem, ExperienceItem, UserRef } from '@/types';
 
 const CreateTaskPage: React.FC = () => {
   // State
@@ -145,7 +137,7 @@ const CreateTaskPage: React.FC = () => {
     'لينك دفع كاشير',
     'تحويله بنكيه',
   ];
-  const months = Array.from({ length: 12 }, (_, i) => (i + 1).toString().padStart(2, '0')); // ✅ padStart
+  const months = Array.from({ length: 12 }, (_, i) => (i + 1).toString().padStart(2, '0'));
   const years = Array.from({ length: 111 }, (_, i) => (1990 + i).toString());
 
   // Helpers
@@ -359,7 +351,6 @@ const CreateTaskPage: React.FC = () => {
               بيانات العميل
             </Typography>
 
-            {/* ✅ تم استبدال Grid بـ Box */}
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2, mb: 2 }}>
               <Box>
                 <TextField
@@ -529,7 +520,6 @@ const CreateTaskPage: React.FC = () => {
 
             {exps.map((exp, i) => (
               <Card key={i} variant="outlined" sx={{ p: 2, mb: 2 }}>
-                {/* ✅ تم استبدال Grid بـ Box */}
                 <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2, mb: 2 }}>
                   <Box>
                     <TextField
@@ -719,7 +709,6 @@ const CreateTaskPage: React.FC = () => {
 
             {serviceItems.map((item, i) => (
               <Card key={i} variant="outlined" sx={{ p: 2, mb: 2 }}>
-                {/* ✅ تم استبدال Grid بـ Box */}
                 <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr 1fr' }, gap: 2, mb: 2, alignItems: 'center' }}>
                   <Box>
                     <FormControl fullWidth>
@@ -825,7 +814,6 @@ const CreateTaskPage: React.FC = () => {
             <Typography variant="h6" fontWeight="bold" gutterBottom>
               التعيين
             </Typography>
-            {/* ✅ تم استبدال Grid بـ Box */}
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2 }}>
               <Box>
                 <FormControl fullWidth>
@@ -861,7 +849,6 @@ const CreateTaskPage: React.FC = () => {
             <Typography variant="h6" fontWeight="bold" gutterBottom>
               الجزء المالي
             </Typography>
-            {/* ✅ تم استبدال Grid بـ Box */}
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2, mb: 2 }}>
               <Box>
                 <TextField
@@ -954,7 +941,7 @@ const CreateTaskPage: React.FC = () => {
                   {oldCv.map((url, i) => (
                     <Chip
                       key={i}
-                      label={url.split('/').pop()?.split('?')[0] || 'ملف'}
+                      label={decodeURIComponent(url.split('/').pop()?.split('?')[0].split('_').slice(1).join('_') || 'ملف')}
                       onDelete={() => setOldCv((prev) => prev.filter((_, idx) => idx !== i))}
                       sx={{ m: 0.5 }}
                     />
@@ -994,7 +981,7 @@ const CreateTaskPage: React.FC = () => {
                   {certs.map((url, i) => (
                     <Chip
                       key={i}
-                      label={url.split('/').pop()?.split('?')[0] || 'ملف'}
+                      label={decodeURIComponent(url.split('/').pop()?.split('?')[0].split('_').slice(1).join('_') || 'ملف')}
                       onDelete={() => setCerts((prev) => prev.filter((_, idx) => idx !== i))}
                       sx={{ m: 0.5 }}
                     />
@@ -1064,7 +1051,7 @@ const CreateTaskPage: React.FC = () => {
                         }}
                         onClick={() => setImages((prev) => prev.filter((_, idx) => idx !== i))}
                       >
-                        <Close fontSize="small" /> {/* ✅ تم إصلاح fontSize */}
+                        <Close fontSize="small" />
                       </IconButton>
                     </Box>
                   ))}
@@ -1103,7 +1090,7 @@ const CreateTaskPage: React.FC = () => {
                   {pay1.map((url, i) => (
                     <Chip
                       key={i}
-                      label={url.split('/').pop()?.split('?')[0] || 'ملف'}
+                      label={decodeURIComponent(url.split('/').pop()?.split('?')[0].split('_').slice(1).join('_') || 'ملف')}
                       onDelete={() => setPay1((prev) => prev.filter((_, idx) => idx !== i))}
                       sx={{ m: 0.5 }}
                     />
@@ -1143,7 +1130,7 @@ const CreateTaskPage: React.FC = () => {
                   {pay2.map((url, i) => (
                     <Chip
                       key={i}
-                      label={url.split('/').pop()?.split('?')[0] || 'ملف'}
+                      label={decodeURIComponent(url.split('/').pop()?.split('?')[0].split('_').slice(1).join('_') || 'ملف')}
                       onDelete={() => setPay2((prev) => prev.filter((_, idx) => idx !== i))}
                       sx={{ m: 0.5 }}
                     />

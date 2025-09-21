@@ -2,24 +2,10 @@ rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
-    match /tasks/{taskId}/{allPaths=**} {
-      // Allow writes (uploads) if the user is authenticated.
-      // Security is maintained by the client generating a unique, unguessable taskId.
-      allow write: if request.auth != null;
-
-      // Allow reads only if the user has access to the corresponding task document in Firestore.
-      // This rule only works AFTER the task document has been created.
-      allow read: if request.auth != null && (
-                    exists(/databases/$(database)/documents/tasks/$(taskId)) && (
-                      let task = get(/databases/$(database)/documents/tasks/$(taskId)).data;
-                      let user = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-                      user.role == 'admin' ||
-                      task.creator.uid == request.auth.uid ||
-                      task.assignees.moderatorId == request.auth.uid ||
-                      task.assignees.designerId == request.auth.uid ||
-                      request.auth.uid in task.watchers
-                    )
-                  );
+    // Allow read and write access to any file for any authenticated user.
+    // This is a permissive rule for development and should be refined for production.
+    match /{allPaths=**} {
+      allow read, write: if request.auth != null;
     }
   }
 }
