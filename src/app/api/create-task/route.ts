@@ -47,12 +47,24 @@ export async function POST(req: NextRequest) {
     }
 
     // 2) إرسال إلى Airtable بالمفاتيح من env
-    const baseId = process.env.AIRTABLE_BASE_ID!;
-    const tableId = process.env.AIRTABLE_TABLE_ID!;
-    const pat = process.env.AIRTABLE_PAT!;
-    if (!baseId || !tableId || !pat) {
+    const {
+      AIRTABLE_BASE_ID,
+      AIRTABLE_TABLE_ID,
+      AIRTABLE_PAT,
+      AIRTABLE_CLIENT_NAME_FIELD_ID,
+      AIRTABLE_PHONE_FIELD_ID,
+      AIRTABLE_SERVICE_FIELD_ID,
+      AIRTABLE_LANGUAGE_FIELD_ID,
+      AIRTABLE_DELIVERY_DURATION_FIELD_ID,
+      AIRTABLE_PAYMENT_METHOD_FIELD_ID,
+      AIRTABLE_NOTES_FIELD_ID,
+      AIRTABLE_ATTACHMENTS_FIELD_ID,
+      AIRTABLE_STATUS_FIELD_ID
+    } = process.env;
+
+    if (!AIRTABLE_BASE_ID || !AIRTABLE_TABLE_ID || !AIRTABLE_PAT || !AIRTABLE_CLIENT_NAME_FIELD_ID || !AIRTABLE_PHONE_FIELD_ID || !AIRTABLE_SERVICE_FIELD_ID || !AIRTABLE_LANGUAGE_FIELD_ID || !AIRTABLE_DELIVERY_DURATION_FIELD_ID || !AIRTABLE_PAYMENT_METHOD_FIELD_ID || !AIRTABLE_NOTES_FIELD_ID || !AIRTABLE_ATTACHMENTS_FIELD_ID || !AIRTABLE_STATUS_FIELD_ID) {
       return NextResponse.json(
-        { ok: false, error: "Missing Airtable env vars." },
+        { ok: false, error: "Missing Airtable environment variables for configuration." },
         { status: 500 },
       );
     }
@@ -61,25 +73,24 @@ export async function POST(req: NextRequest) {
       records: [
         {
           fields: {
-            // نفس حقولك
-            fldCNBmHIHMz86S59: clientName,
-            fldiZFyxxoSDaXxaJ: phone,
-            fld0IBGiqkjMiA5tM: service,
-            fldVHr9OPuAEYse97: language,
-            fldZBezqR7ALXDfcz: deliveryDuration,
-            fldDtBfB3ELG9wqUO: paymentMethod,
-            fldmRbV8PxUvg5UIU: notes,
-            fldFOLVVbt9X4TOH1: attachmentUrls,
-            fldnm3POukslNS1Rm: "جديدة",
+            [AIRTABLE_CLIENT_NAME_FIELD_ID]: clientName,
+            [AIRTABLE_PHONE_FIELD_ID]: phone,
+            [AIRTABLE_SERVICE_FIELD_ID]: service,
+            [AIRTABLE_LANGUAGE_FIELD_ID]: language,
+            [AIRTABLE_DELIVERY_DURATION_FIELD_ID]: deliveryDuration,
+            [AIRTABLE_PAYMENT_METHOD_FIELD_ID]: paymentMethod,
+            [AIRTABLE_NOTES_FIELD_ID]: notes,
+            [AIRTABLE_ATTACHMENTS_FIELD_ID]: attachmentUrls,
+            [AIRTABLE_STATUS_FIELD_ID]: "جديدة",
           },
         },
       ],
     };
 
-    const atRes = await fetch(`https://api.airtable.com/v0/${baseId}/${tableId}`, {
+    const atRes = await fetch(`https://api.airtable.com/v0/${AIRTABLE_BASE_ID}/${AIRTABLE_TABLE_ID}`, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${pat}`,
+        Authorization: `Bearer ${AIRTABLE_PAT}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify(airtablePayload),
