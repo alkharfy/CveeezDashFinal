@@ -93,7 +93,6 @@ export default function CreateTaskPage() {
         description: "Task created successfully.",
       });
       form.reset();
-      router.push("/dashboard/my-tasks");
     } catch (error: any) {
       toast({
         title: "Failed to create task",
