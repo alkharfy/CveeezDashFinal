@@ -66,7 +66,7 @@ export async function POST(req: NextRequest) {
             fldiZFyxxoSDaXxaJ: phone,
             fld0IBGiqkjMiA5tM: service,
             fldVHr9OPuAEYse97: language,
-            fldR7ALxDfczZBezq: deliveryDuration, // Corrected field ID
+            fldZBezqR7ALXDfcz: deliveryDuration,
             fldDtBfB3ELG9wqUO: paymentMethod,
             fldmRbV8PxUvg5UIU: notes,
             fldFOLVVbt9X4TOH1: attachmentUrls,
