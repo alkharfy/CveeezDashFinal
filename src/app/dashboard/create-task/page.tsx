@@ -924,6 +924,10 @@ const CreateTaskPage: React.FC = () => {
                     onChange={async (e) => {
                       const files = e.target.files;
                       if (!files) return;
+                      if (!taskId) {
+                        setSnackbar({ open: true, message: 'Task ID not available for upload.', severity: 'error' });
+                        return;
+                      }
                       const urls: string[] = [];
                       for (let i = 0; i < files.length; i++) {
                         const file = files[i];
@@ -964,6 +968,10 @@ const CreateTaskPage: React.FC = () => {
                     onChange={async (e) => {
                       const files = e.target.files;
                       if (!files) return;
+                      if (!taskId) {
+                        setSnackbar({ open: true, message: 'Task ID not available for upload.', severity: 'error' });
+                        return;
+                      }
                       const urls: string[] = [];
                       for (let i = 0; i < files.length; i++) {
                         const file = files[i];
@@ -1005,6 +1013,10 @@ const CreateTaskPage: React.FC = () => {
                     onChange={async (e) => {
                       const files = e.target.files;
                       if (!files) return;
+                       if (!taskId) {
+                        setSnackbar({ open: true, message: 'Task ID not available for upload.', severity: 'error' });
+                        return;
+                      }
                       const urls: string[] = [];
                       for (let i = 0; i < files.length; i++) {
                         const file = files[i];
@@ -1073,6 +1085,10 @@ const CreateTaskPage: React.FC = () => {
                     onChange={async (e) => {
                       const files = e.target.files;
                       if (!files) return;
+                       if (!taskId) {
+                        setSnackbar({ open: true, message: 'Task ID not available for upload.', severity: 'error' });
+                        return;
+                      }
                       const urls: string[] = [];
                       for (let i = 0; i < files.length; i++) {
                         const file = files[i];
@@ -1113,6 +1129,10 @@ const CreateTaskPage: React.FC = () => {
                     onChange={async (e) => {
                       const files = e.target.files;
                       if (!files) return;
+                       if (!taskId) {
+                        setSnackbar({ open: true, message: 'Task ID not available for upload.', severity: 'error' });
+                        return;
+                      }
                       const urls: string[] = [];
                       for (let i = 0; i < files.length; i++) {
                         const file = files[i];

@@ -1,11 +1,34 @@
 rules_version = '2';
-
 service firebase.storage {
   match /b/{bucket}/o {
-    // Allow read and write access to any file for any authenticated user.
-    // This is a permissive rule for development and should be refined for production.
-    match /{allPaths=**} {
-      allow read, write: if request.auth != null;
+    // Match any file in the tasks directory
+    match /tasks/{taskId}/{allPaths=**} {
+      
+      // Helper function to check if the user is an admin
+      function isAdmin() {
+        return exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+               get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+      }
+
+      // Helper function to check if the user has read access to the corresponding Firestore task document.
+      // This is used for read operations on existing files.
+      function canReadTask() {
+        let taskDoc = get(/databases/$(database)/documents/tasks/$(taskId));
+        return request.auth.uid == taskDoc.data.creator.uid ||
+               request.auth.uid == taskDoc.data.assignees.moderatorId ||
+               request.auth.uid == taskDoc.data.assignees.designerId ||
+               request.auth.uid in taskDoc.data.watchers ||
+               isAdmin();
+      }
+
+      // Allow read access if the user can read the corresponding task document.
+      // This rule applies after a task has been created.
+      allow read: if request.auth != null && (exists(/databases/$(database)/documents/tasks/$(taskId)) && canReadTask());
+
+      // Allow write (create, update, delete) access if the user is authenticated.
+      // This rule is crucial for the "create" workflow where the task document does not yet exist.
+      // Security is maintained because the client generates a long, unique, and unguessable taskId for the path.
+      allow write: if request.auth != null;
     }
   }
 }
