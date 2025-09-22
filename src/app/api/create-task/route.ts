@@ -1,115 +1,156 @@
-import { NextRequest, NextResponse } from "next/server";
-export const runtime = "nodejs";
+import { NextResponse } from 'next/server';
+import { v2 as cloudinary } from 'cloudinary';
 
-export async function GET() {
-  return NextResponse.json({
-    ok: true,
-    env: {
-      AIRTABLE_PAT: !!process.env.AIRTABLE_PAT,
-      AIRTABLE_BASE_ID: !!process.env.AIRTABLE_BASE_ID,
-      AIRTABLE_TABLE_ID: !!process.env.AIRTABLE_TABLE_ID,
-      CLOUDINARY_CLOUD_NAME: !!process.env.CLOUDINARY_CLOUD_NAME,
-      CLOUDINARY_UPLOAD_PRESET: !!process.env.CLOUDINARY_UPLOAD_PRESET,
-    },
+const AT_BASE  = process.env.AIRTABLE_BASE_ID!;
+const AT_TABLE = process.env.AIRTABLE_TABLE_ID!;     // جدول الـ tasks
+const AT_TOKEN = process.env.AIRTABLE_TOKEN!;        // PAT
+
+cloudinary.config({ cloudinary_url: process.env.CLOUDINARY_URL });
+
+type Uploaded = { url: string; filename: string };
+
+async function uploadOne(file: File, folder: string): Promise<Uploaded> {
+  const buf = Buffer.from(await file.arrayBuffer());
+  const res = await new Promise<any>((resolve, reject) => {
+    const s = cloudinary.uploader.upload_stream(
+      { resource_type: 'auto', folder },
+      (err, r) => (err ? reject(err) : resolve(r))
+    );
+    s.end(buf);
   });
+  return { url: res.secure_url, filename: file.name };
 }
 
-export async function POST(req: NextRequest) {
+async function uploadGroup(fd: FormData, key: string, folder: string): Promise<Uploaded[]> {
+  const files = fd.getAll(key) as File[];
+  const out: Uploaded[] = [];
+  for (const f of files) {
+    if (f && typeof f.arrayBuffer === 'function') {
+      out.push(await uploadOne(f, folder));
+    }
+  }
+  return out;
+}
+
+export async function POST(req: Request) {
   try {
-    const form = await req.formData();
-
-    const clientName = String(form.get("clientName") ?? "");
-    const phone = String(form.get("phone") ?? "");
-    const service = String(form.get("service") ?? "");
-    const language = String(form.get("language") ?? "");
-    const deliveryDuration = String(form.get("deliveryDuration") ?? "");
-    const paymentMethod = String(form.get("paymentMethod") ?? "");
-    const notes = String(form.get("notes") ?? "");
-    const files = form.getAll("files") as File[];
-
-    if (!clientName || !phone || !service || !language || !deliveryDuration || !paymentMethod) {
-      return NextResponse.json({ ok: false, error: "Missing required fields." }, { status: 400 });
+    if (!process.env.CLOUDINARY_URL) {
+      return NextResponse.json({ ok: false, error: 'Missing Cloudinary env vars.' }, { status: 400 });
+    }
+    if (!AT_BASE || !AT_TABLE || !AT_TOKEN) {
+      return NextResponse.json({ ok: false, error: 'Missing Airtable env vars.' }, { status: 400 });
     }
 
-    const cloudName = process.env.CLOUDINARY_CLOUD_NAME!;
-    const uploadPreset = process.env.CLOUDINARY_UPLOAD_PRESET!;
-    if (!cloudName || !uploadPreset) {
-      return NextResponse.json({ ok: false, error: "Missing Cloudinary env vars." }, { status: 500 });
+    const fd = await req.formData();
+
+    // حقول نصية مباشرة من الفورم الحالي
+    const clientName       = (fd.get('clientName') ?? '') as string;
+    const phone            = (fd.get('phone') ?? '') as string;
+    const serviceCsv       = (fd.get('service') ?? '') as string;
+    const languageCsv      = (fd.get('language') ?? '') as string;
+    const deliveryCsv      = (fd.get('deliveryDuration') ?? '') as string;
+    const paymentMethod    = (fd.get('paymentMethod') ?? '') as string;
+    const notesJson        = (fd.get('notes') ?? '') as string;
+
+    // ممكن تضيف دول من الصفحة (اختياري، شوف التعديل تحت)
+    const whatsapp         = (fd.get('whatsapp') ?? '') as string;
+    const email            = (fd.get('email') ?? '') as string;
+    const address          = (fd.get('address') ?? '') as string;
+    const jobTitle         = (fd.get('jobTitle') ?? '') as string;
+    const taskDate         = (fd.get('taskDate') ?? '') as string;
+    const totalAmount      = (fd.get('totalAmount') ?? '') as string;
+    const paidAmount       = (fd.get('paidAmount') ?? '') as string;
+    const remaining        = (fd.get('remaining') ?? '') as string;
+
+    // ارفع كل مجموعات الملفات
+    const [cvOld, certificates, images, payment1, payment2] = await Promise.all([
+      uploadGroup(fd, 'cvOld',        'tasks/cvOld'),
+      uploadGroup(fd, 'certificates', 'tasks/certificates'),
+      uploadGroup(fd, 'images',       'tasks/images'),
+      uploadGroup(fd, 'payment1',     'tasks/payment1'),
+      uploadGroup(fd, 'payment2',     'tasks/payment2'),
+    ]);
+
+    // حقل الـ Attachment في Airtable يقبل {url, filename}
+    const attachments = [...cvOld, ...certificates, ...images, ...payment1, ...payment2]
+      .map((a) => ({ url: a.url, filename: a.filename }));
+
+    // الحقول اللي عندك Single Select: ناخد أول قيمة من الـCSV
+    const first = (s: string) => s.split(',').map(v => v.trim()).filter(Boolean)[0];
+
+    // لو notes جاي JSON من الصفحة ندمجه مع تفاصيل إضافية عشان ولا حاجة تضيع
+    let notesMerged = '';
+    try {
+      const n = notesJson ? JSON.parse(notesJson) : {};
+      const lines = [
+        `General: ${n.general ?? '-'}`,
+        `Education: ${n.education ?? '-'}`,
+        `Skills: ${n.skills ?? '-'}`,
+        `Experience: ${n.experience ?? '-'}`,
+        `JobTitle: ${jobTitle || '-'}`,
+        `WhatsApp: ${whatsapp || '-'}`,
+        `Email: ${email || '-'}`,
+        `Address: ${address || '-'}`,
+        `TaskDate: ${taskDate || '-'}`,
+        `Finance: total=${totalAmount || '-'} paid=${paidAmount || '-'} remaining=${remaining || '-'}`,
+      ];
+      notesMerged = lines.join('\n');
+    } catch {
+      notesMerged = String(notesJson || '');
     }
 
-    const attachmentUrls: { url: string; filename?: string }[] = [];
-
-    for (const f of files) {
-      const isPdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name);
-      const endpoint = `https://api.cloudinary.com/v1_1/${cloudName}/${isPdf ? "raw" : "auto"}/upload`;
-
-      const body = new FormData();
-      body.append("file", f, f.name);
-      body.append("upload_preset", uploadPreset); // unsigned preset
-      
-      const up = await fetch(endpoint, { method: "POST", body });
-      const raw = await up.text();
-      let payload: any;
-      try { payload = JSON.parse(raw); } catch { payload = { raw }; }
-
-      if (!up.ok || !payload?.secure_url) {
-        return NextResponse.json(
-          { ok: false, error: "Cloudinary upload failed", cloudinary: payload },
-          { status: 502 }
-        );
-      }
-
-      attachmentUrls.push({
-        url: String(payload.secure_url).trim(),
-        filename: f.name,
-      });
-    }
-
-    const baseId = process.env.AIRTABLE_BASE_ID!;
-    const tableId = process.env.AIRTABLE_TABLE_ID!;
-    const pat = process.env.AIRTABLE_PAT!;
-    if (!baseId || !tableId || !pat) {
-      return NextResponse.json({ ok: false, error: "Missing Airtable env vars." }, { status: 500 });
-    }
-
-    const airtablePayload = {
-      typecast: true,
-      records: [
-        {
-          fields: {
-            "fldCNBmHIHMz86S59": clientName,        
-            "fldiZFyxxoSDaXxaJ": phone,             
-            "fldFOLVVbt9X4TOH1": attachmentUrls,    
-            "fldmRbV8PxUvg5UIU": notes,             
-            "fld0IBGiqkjMiA5tM": service,           
-            "fldVHr9OPuAEYse97": language,          
-            "fldZBezqR7ALxDfcz": deliveryDuration,  
-            "fldDtBfB3ELG9wqUO": paymentMethod,     
-            "fldnm3POukslNS1Rm": "جديدة",           
-          },
-        },
-      ],
+    // ابنِ البودي بتاع Airtable (بأسماء الحقول)
+    const fields: Record<string, any> = {
+      clientName,
+      phone,
+      attachmentUrls: attachments,
+      notes: notesMerged,
+      service: first(serviceCsv),
+      language: first(languageCsv),
+      deliveryDuration: first(deliveryCsv),
+      paymentMethod,
+      status: 'جديدة',
+      // لو الأعمدة دي موجودة هتتخزن، لو مش موجودة هيتجاهلها Airtable والسيرفر حاططها كمان في notes
+      whatsapp,
+      email,
+      address,
+      jobTitle,
+      taskDate,
+      totalAmount: totalAmount ? Number(totalAmount) : undefined,
+      paidAmount: paidAmount ? Number(paidAmount) : undefined,
+      remaining: remaining ? Number(remaining) : undefined,
     };
 
-    const at = await fetch(`https://api.airtable.com/v0/${baseId}/${tableId}`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${pat}`, "Content-Type": "application/json" },
-      body: JSON.stringify(airtablePayload),
+    // شيل undefined عشان Airtable ما يرفضش
+    Object.keys(fields).forEach((k) => fields[k] === undefined && delete fields[k]);
+
+    const atRes = await fetch(`https://api.airtable.com/v0/${AT_BASE}/${encodeURIComponent(AT_TABLE)}`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${AT_TOKEN}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ records: [{ fields }], typecast: true }),
     });
 
-    const atText = await at.text();
-    let atJson: any; try { atJson = JSON.parse(atText); } catch { atJson = { raw: atText }; }
-
-    if (!at.ok) {
-      const errorMessage = atJson?.error?.message ? `Airtable Error: ${atJson.error.message}` : at.statusText;
+    const atJson = await atRes.json();
+    if (!atRes.ok) {
       return NextResponse.json(
-        { ok: false, error: errorMessage, details: atJson },
-        { status: at.status }
+        { ok: false, error: `Airtable Error: ${atJson?.error?.message || 'Unknown error'}` },
+        { status: 400 }
       );
     }
 
-    return NextResponse.json({ ok: true, airtable: atJson }, { status: 200 });
-  } catch (e: any) {
-    return NextResponse.json({ ok: false, error: e?.message || "Unknown error" }, { status: 500 });
+    return NextResponse.json({
+      ok: true,
+      airtableRecordIds: (atJson?.records || []).map((r: any) => r.id),
+      uploaded: {
+        cvOld: cvOld.length, certificates: certificates.length, images: images.length,
+        payment1: payment1.length, payment2: payment2.length
+      }
+    });
+  } catch (err: any) {
+    console.error(err);
+    return NextResponse.json({ ok: false, error: err?.message || 'Server error' }, { status: 500 });
   }
 }
