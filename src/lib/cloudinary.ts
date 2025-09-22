@@ -1,44 +1,37 @@
-// src/lib/cloudinary.ts
-import { v2 as cloudinary } from 'cloudinary';
+export async function uploadToCloudinaryUnsigned(file: File) {
+  const cloud = process.env.CLOUDINARY_CLOUD_NAME!;
+  const preset = process.env.CLOUDINARY_UPLOAD_PRESET!;
+  if (!cloud || !preset) {
+    throw new Error('Missing Cloudinary env vars (CLOUDINARY_CLOUD_NAME, CLOUDINARY_UPLOAD_PRESET)');
+  }
 
-const {
-  CLOUDINARY_CLOUD_NAME,
-  CLOUDINARY_API_KEY,
-  CLOUDINARY_API_SECRET,
-} = process.env;
+  const fd = new FormData();
+  // مهم: الرفع على auto عشان يدعم pdf / raw / image
+  const endpoint = `https://api.cloudinary.com/v1_1/${cloud}/auto/upload`;
 
-if (!CLOUDINARY_CLOUD_NAME || !CLOUDINARY_API_KEY || !CLOUDINARY_API_SECRET) {
-  throw new Error('Missing Cloudinary env vars');
+  // في Next.js Route: File جاي من formData() مباشرة
+  fd.append('file', file);
+  fd.append('upload_preset', preset);
+
+  const res = await fetch(endpoint, { method: 'POST', body: fd });
+  const data = await res.json();
+
+  if (!res.ok || !data?.secure_url) {
+    const msg = data?.error?.message || 'Cloudinary upload failed';
+    throw new Error(msg);
+  }
+
+  return {
+    url: data.secure_url as string,
+    original_filename: (data.original_filename as string) || file.name,
+  };
 }
 
-cloudinary.config({
-  cloud_name: CLOUDINARY_CLOUD_NAME,
-  api_key: CLOUDINARY_API_KEY,
-  api_secret: CLOUDINARY_API_SECRET,
-  secure: true,
-});
-
-export async function uploadBuffer(
-  buffer: Buffer,
-  filename: string,
-  folder: string
-): Promise<{ url: string; filename: string }> {
-  const publicId = filename.replace(/\.[^.]+$/, ''); // بدون الإكستينشن
-  const res = await new Promise<any>((resolve, reject) => {
-    cloudinary.uploader
-      .upload_stream(
-        {
-          folder,
-          public_id: publicId,
-          resource_type: 'auto', // يدعم images/pdfs/docs تلقائياً
-        },
-        (err, result) => {
-          if (err || !result) return reject(err || new Error('Cloudinary upload failed'));
-          resolve(result);
-        }
-      )
-      .end(buffer);
-  });
-
-  return { url: res.secure_url, filename };
+/** ترفع FileList كامل وترجع Array< {url, filename} > لشكل Airtable Attachment */
+export async function uploadFileListToAttachments(list?: FileList | null) {
+  if (!list || list.length === 0) return undefined;
+  const files = Array.from(list);
+  const uploaded = await Promise.all(files.map(uploadToCloudinaryUnsigned));
+  // Airtable attachment object: { url, filename? }
+  return uploaded.map(u => ({ url: u.url, filename: u.original_filename }));
 }

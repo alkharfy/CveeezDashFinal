@@ -1,81 +1,229 @@
-// src/app/api/create-task/route.ts
-import { NextRequest, NextResponse } from 'next/server';
-import { uploadBuffer } from '@/lib/cloudinary';
+// /home/user/studio/src/app/api/create-task/route.ts
+import { NextResponse } from "next/server";
 
-export const runtime = 'nodejs';
-export const dynamic = 'force-dynamic';
+/** ========= Env ========= */
+const AIRTABLE_TOKEN = process.env.AIRTABLE_TOKEN!;
+const AIRTABLE_BASE_ID = process.env.AIRTABLE_BASE_ID!;
+const AIRTABLE_TABLE_ID = process.env.AIRTABLE_TABLE_ID!;
+const AIRTABLE_ATTACHMENTS_FIELD =
+  process.env.AIRTABLE_ATTACHMENTS_FIELD || "attachmentUrls";
 
-function ensureEnv() {
+const CLOUDINARY_CLOUD_NAME = process.env.CLOUDINARY_CLOUD_NAME!;
+const CLOUDINARY_UPLOAD_PRESET =
+  process.env.CLOUDINARY_UPLOAD_PRESET || process.env.CLOUDINARY_UNSIGNED_PRESET || "";
+
+/** ========= Helpers ========= */
+function assertEnv() {
   const miss: string[] = [];
-  if (!process.env.AIRTABLE_TOKEN) miss.push('AIRTABLE_TOKEN');
-  if (!process.env.AIRTABLE_BASE_ID) miss.push('AIRTABLE_BASE_ID');
-  if (!process.env.AIRTABLE_TABLE) miss.push('AIRTABLE_TABLE');
-  if (!process.env.CLOUDINARY_CLOUD_NAME) miss.push('CLOUDINARY_CLOUD_NAME');
-  if (!process.env.CLOUDINARY_API_KEY) miss.push('CLOUDINARY_API_KEY');
-  if (!process.env.CLOUDINARY_API_SECRET) miss.push('CLOUDINARY_API_SECRET');
-  if (miss.length) throw new Error(`Missing env vars: ${miss.join(', ')}`);
-}
-
-async function handleFileUploads(form: FormData, taskId: string) {
-  const fileFields = ['cvOld', 'certificates', 'images', 'payment1', 'payment2'];
-  const uploadPromises: Promise<{ field: string; result: { url: string; filename: string } }>[] = [];
-  const uploadedFiles: Record<string, { url: string; filename: string }[]> = {};
-
-  for (const field of fileFields) {
-    const files = form.getAll(field) as File[];
-    for (const file of files) {
-      if (file.size > 0) {
-        const promise = file.arrayBuffer()
-          .then(buffer => uploadBuffer(Buffer.from(buffer), file.name, `tasks/${taskId}/${field}`))
-          .then(result => ({ field, result }));
-        uploadPromises.push(promise);
-      }
-    }
+  if (!AIRTABLE_TOKEN) miss.push("AIRTABLE_TOKEN");
+  if (!AIRTABLE_BASE_ID) miss.push("AIRTABLE_BASE_ID");
+  if (!AIRTABLE_TABLE_ID) miss.push("AIRTABLE_TABLE_ID");
+  if (!CLOUDINARY_CLOUD_NAME) miss.push("CLOUDINARY_CLOUD_NAME");
+  if (!CLOUDINARY_UPLOAD_PRESET) miss.push("CLOUDINARY_UPLOAD_PRESET");
+  if (miss.length) {
+    throw new Error("Missing env vars: " + miss.join(", "));
   }
+}
 
-  const results = await Promise.all(uploadPromises);
+const pickNonEmpty = (obj: Record<string, any>) =>
+  Object.fromEntries(
+    Object.entries(obj).filter(
+      ([, v]) =>
+        v !== undefined &&
+        v !== null &&
+        !(typeof v === "string" && v.trim() === "")
+    )
+  );
 
-  for (const { field, result } of results) {
-    if (!uploadedFiles[field]) {
-      uploadedFiles[field] = [];
-    }
-    uploadedFiles[field].push(result);
+/** Cloudinary single upload */
+async function uploadToCloudinary(file: File, folder?: string) {
+  const fd = new FormData();
+  fd.append("file", file);
+  fd.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
+  if (folder) fd.append("folder", folder);
+
+  const url = `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/auto/upload`;
+  const res = await fetch(url, { method: "POST", body: fd });
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`Cloudinary upload error ${res.status}: ${t}`);
   }
-
-  return uploadedFiles;
+  return (await res.json()) as {
+    secure_url?: string;
+    url?: string;
+    original_filename?: string;
+    public_id?: string;
+    resource_type?: string;
+    bytes?: number;
+  };
 }
 
-
-export async function GET() {
-  // علشان تختبر من المتصفح /api/create-task
-  return NextResponse.json({ ok: true, endpoint: '/api/create-task' });
+/** Upload multiple (supports array of File | Blob | string, but only File is uploaded) */
+async function uploadGroup(entries: any[], folder: string) {
+  const files = entries.filter((x): x is File => x instanceof File);
+  const out = [];
+  for (const f of files) {
+    const up = await uploadToCloudinary(f, folder);
+    out.push(up);
+  }
+  return out;
 }
 
-export async function POST(req: NextRequest) {
+/** ========= Main Handler ========= */
+
+export async function POST(req: Request) {
   try {
-    ensureEnv();
+    assertEnv();
 
-    const form = await req.formData();
-    const taskId = `task_${Date.now()}`; // معرف فريد للمهمة
+    const ct = req.headers.get("content-type") || "";
+    let formData: FormData | null = null;
+    let payload: any = {};
 
-    // مثال: اقرأ شوية حقول للتجربة
-    const clientName = String(form.get('fullName') || '');
-    const phone = String(form.get('phone') || '');
+    if (ct.includes("multipart/form-data")) {
+      formData = await req.formData();
+    } else {
+      // JSON fallback (useful for testing)
+      payload = await req.json().catch(() => ({}));
+    }
 
-    // رفع الملفات إلى Cloudinary
-    const uploadedFiles = await handleFileUploads(form, taskId);
+    const get = (k: string) => {
+      if (!formData) return String(payload?.[k] ?? "").trim();
+      return String(formData.get(k) ?? "").trim();
+    };
+    const getAll = (k: string) => (formData ? formData.getAll(k) : ([] as any[]));
+    const getJSON = (k: string) => {
+      try {
+        const raw = get(k);
+        if (!raw) return undefined;
+        return JSON.parse(raw);
+      } catch {
+        return undefined;
+      }
+    };
 
-    // TODO: هنا حط كود إنشاء السجل في Airtable
-    // وفي النهاية لازم ترجع JSON
+    /** ====== Base textual fields ====== */
+    const fieldsRaw: Record<string, any> = {
+      // name: prefer clientName, fallback to fullName
+      clientName: get("clientName") || get("fullName"),
+
+      phone: get("phone"),
+      whatsapp: get("whatsapp"),
+      email: get("email"),
+      address: get("address"),
+      jobTitle: get("jobTitle"),
+
+      notes: get("notes"),
+      education: get("education"),
+      skillsText: get("skillsText"),
+      experienceText: get("experienceText"),
+
+      paymentMethod: get("paymentMethod"),
+      currency: get("currency") || "EGP",
+      status: "new",
+
+      taskDate: get("taskDate"),
+      assignDesigner: get("assignDesigner"),
+      assignModerator: get("assignModerator"),
+
+      // amounts (Airtable يقبل رقم/نص؛ نحاول تحويل لأرقام لو موجود)
+      totalAmount:
+        get("totalAmount") !== "" ? Number(get("totalAmount")) : undefined,
+      paidAmount:
+        get("paidAmount") !== "" ? Number(get("paidAmount")) : undefined,
+    };
+
+    
+    /** ====== Handle Multiple Services (up to 5) ====== */
+    const services = getJSON("services"); // Expects an array like [{type, language, delivery, notes}, ...]
+    if (Array.isArray(services)) {
+        // Main service fields (legacy support, maps from the first service)
+        if(services[0]) {
+            fieldsRaw.service = services[0].type;
+            fieldsRaw.language = services[0].language;
+            fieldsRaw.deliveryDuration = services[0].delivery;
+        }
+
+        // Numbered service fields for Airtable
+        services.slice(0, 5).forEach((service, index) => {
+            const i = index + 1;
+            fieldsRaw[`service${i}_type`] = service.type;
+            fieldsRaw[`service${i}_language`] = service.language;
+            fieldsRaw[`service${i}_delivery`] = service.delivery;
+            if(service.notes) {
+              fieldsRaw[`service${i}_notes`] = service.notes;
+            }
+        });
+    }
+
+
+    /** ====== Upload attachments (if multipart) ====== */
+    let attachmentUrls: { url: string }[] = [];
+    if (formData) {
+      const cvUploads = await uploadGroup(getAll("cvOld"), "tasks/cv");
+      const certUploads = await uploadGroup(
+        getAll("certificates"),
+        "tasks/certificates"
+      );
+      const imgUploads = await uploadGroup(getAll("images"), "tasks/images");
+      const pay1Uploads = await uploadGroup(getAll("payment1"), "tasks/payments");
+      const pay2Uploads = await uploadGroup(getAll("payment2"), "tasks/payments");
+
+      const all = [
+        ...cvUploads,
+        ...certUploads,
+        ...imgUploads,
+        ...pay1Uploads,
+        ...pay2Uploads,
+      ];
+      attachmentUrls = all
+        .map((u) => u.secure_url || u.url)
+        .filter(Boolean)
+        .map((url) => ({ url: String(url) }));
+    } else if (Array.isArray(payload?.attachments)) {
+      // JSON fallback: payload.attachments = ["https://...", ...]
+      attachmentUrls = payload.attachments
+        .filter((x: any) => typeof x === "string" && x)
+        .map((url: string) => ({ url }));
+    }
+
+    /** ====== Compose Airtable fields ====== */
+    const fields: Record<string, unknown> = {
+      ...pickNonEmpty(fieldsRaw),
+      ...(attachmentUrls.length ? { [AIRTABLE_ATTACHMENTS_FIELD]: attachmentUrls } : {}),
+    };
+
+    /** ====== Send to Airtable ====== */
+    const airtableURL = `https://api.airtable.com/v0/${AIRTABLE_BASE_ID}/${encodeURIComponent(
+      AIRTABLE_TABLE_ID
+    )}?typecast=true`;
+
+    const res = await fetch(airtableURL, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${AIRTABLE_TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ fields }),
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(
+        `Airtable error ${res.status}: ${typeof data === "object" ? JSON.stringify(data) : String(data)}`
+      );
+    }
 
     return NextResponse.json({
       ok: true,
-      received: { clientName, phone },
-      uploadedFiles
+      airtableId: data?.id || null,
+      attachments: attachmentUrls.length,
+      sentFields: Object.keys(fields),
     });
   } catch (err: any) {
-    console.error('API /create-task error:', err);
-    const msg = String(err?.message || 'Internal error');
-    return NextResponse.json({ ok: false, error: msg }, { status: 500 });
+    console.error("API /api/create-task error:", err);
+    return NextResponse.json(
+      { ok: false, error: err?.message || "Unknown error" },
+      { status: 500 }
+    );
   }
 }
