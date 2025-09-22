@@ -1,4 +1,4 @@
-import { v2 as cloudinary } from \'cloudinary\';
+import { v2 as cloudinary } from 'cloudinary';
 
 const {
   CLOUDINARY_CLOUD_NAME,
@@ -19,19 +19,19 @@ export async function uploadBuffer(
   filename: string,
   folder: string
 ): Promise<UploadedFile> {
-  const publicId = filename.replace(/\.[^.]+$/, \'\'); // بدون الامتداد
+  const publicId = filename.replace(/\.[^.]+$/, ''); // بدون الامتداد
   return new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
       {
         folder,
         public_id: publicId,
-        resource_type: \'auto\', // يقبل images / pdf / docx ...
+        resource_type: 'auto', // يقبل images / pdf / docx ...
         use_filename: true,
         unique_filename: false,
         overwrite: false,
       },
       (err, result) => {
-        if (err || !result?.secure_url) return reject(err || new Error(\'Upload failed\'));
+        if (err || !result?.secure_url) return reject(err || new Error('Upload failed'));
         resolve({ url: result.secure_url, filename: result.original_filename || filename });
       }
     );
@@ -46,7 +46,7 @@ export async function uploadGroup(fd: FormData, key: string, folder: string): Pr
 
   for (const file of files) {
     // Ensure file is valid and has arrayBuffer method
-    if (file && typeof file.arrayBuffer === \'function\') {
+    if (file && typeof file.arrayBuffer === 'function') {
       const promise = file.arrayBuffer()
         .then(buffer => uploadBuffer(Buffer.from(buffer), file.name, folder));
       uploads.push(promise);
