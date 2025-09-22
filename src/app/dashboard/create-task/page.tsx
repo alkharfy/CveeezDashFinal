@@ -25,6 +25,7 @@ import { db, storage } from '@/lib/firebase';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import type { Attachment, Task } from '@/lib/types';
 import { useAuth } from '@/hooks/use-auth';
+import { readJson } from '@/lib/readJson';
 
 
 const SERVICE_TYPES = [
@@ -181,7 +182,8 @@ export default function CreateTaskPage() {
     try {
       const fd = new FormData();
       const fileFields = ['cvOld', 'certificates', 'images', 'payment1', 'payment2'] as const;
-  
+
+      // Append files
       fileFields.forEach(fieldName => {
         const fileList = values[fieldName];
         if (fileList) {
@@ -190,22 +192,25 @@ export default function CreateTaskPage() {
           }
         }
       });
-  
-      const payload: Record<string, any> = {};
-      for (const key in values) {
+
+      // Append other form data
+      (Object.keys(values) as Array<keyof FormValues>).forEach((key) => {
         if (!fileFields.includes(key as any)) {
-            const formKey = key as keyof FormValues;
-            payload[formKey] = values[formKey];
+            const value = values[key];
+            if (key === 'services' || key === 'experienceList') {
+              fd.append(key, JSON.stringify(value));
+            } else if (value !== undefined && value !== null) {
+              fd.append(key, String(value));
+            }
         }
-      }
-      fd.append('payload', JSON.stringify(payload));
+      });
   
       const res = await fetch('/api/create-task', {
         method: 'POST',
         body: fd,
         credentials: 'include',
       });
-      const data = await res.json();
+      const data = await readJson(res);
   
       if (!res.ok || !data?.ok) {
         throw new Error(data?.error || 'فشل إنشاء المهمة.');
@@ -313,8 +318,8 @@ export default function CreateTaskPage() {
                           <FormField name={`experienceList.${index}.endMonth`} control={form.control} render={({ field }) => (
                             <FormItem><FormLabel>شهر النهاية</FormLabel>
                               <Select onValueChange={field.onChange} value={field.value || ''}>
-                                <FormControl><SelectTrigger><SelectValue placeholder="اختر الشهر" /></SelectTrigger></FormControl>
-                                <SelectContent><SelectItem value="">-</SelectItem>{MONTHS.map(m=><SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
+                                <FormControl><SelectTrigger><SelectValue placeholder="اختياري" /></SelectTrigger></FormControl>
+                                <SelectContent>{MONTHS.map(m=><SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
                               </Select>
                               <FormMessage />
                             </FormItem>
