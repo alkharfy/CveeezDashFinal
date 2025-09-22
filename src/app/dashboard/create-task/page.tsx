@@ -178,113 +178,51 @@ export default function CreateTaskPage() {
     }
     setSubmitting(true);
     try {
-        // 1. Create task document in Firestore first to get an ID
-        const taskDocRef = collection(db, 'tasks');
-        const docRef = await addDoc(taskDocRef, {
-            // Minimal data to create the doc
-            title: `مهمة جديدة لـ ${values.fullName}`,
-            status: 'new',
-            priority: 'medium',
-            creator: {
-                uid: user.uid,
-                name: user.displayName,
-                role: user.role
-            },
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-        });
-        const taskId = docRef.id;
-        
-        // 2. Upload files to Storage
-        const attachmentUploads: Promise<Attachment>[] = [];
-        const fileFields = ['cvOld', 'certificates', 'images', 'payment1', 'payment2'] as const;
-        
-        fileFields.forEach(fieldName => {
-            const fileList = values[fieldName];
-            if (fileList) {
-                for (let i = 0; i < fileList.length; i++) {
-                    const file = fileList[i];
-                    attachmentUploads.push(uploadFile(file, taskId, fieldName));
-                }
-            }
-        });
-        
-        const attachments = await Promise.all(attachmentUploads);
-
-        // 3. Create Airtable record via backend API
-        const fd = new FormData();
-        const { cvOld, certificates, images, payment1, payment2, ...otherDetails } = values;
-
-        Object.entries(otherDetails).forEach(([key, value]) => {
-            if (value !== undefined && value !== null) {
-                if (Array.isArray(value)) {
-                    fd.append(key, JSON.stringify(value));
-                } else {
-                    fd.append(key, String(value));
-                }
-            }
-        });
-
-        const res = await fetch('/api/create-task', { method: 'POST', body: fd });
-        const data = await res.json();
-        
-        if (!res.ok || !data?.ok) {
-            throw new Error(data?.error || 'فشل إنشاء المهمة في Airtable.');
+      const fd = new FormData();
+      const fileFields = ['cvOld', 'certificates', 'images', 'payment1', 'payment2'] as const;
+      let totalFiles = 0;
+  
+      // Append files
+      fileFields.forEach(fieldName => {
+        const fileList = values[fieldName];
+        if (fileList) {
+          for (let i = 0; i < fileList.length; i++) {
+            fd.append(fieldName, fileList[i]);
+            totalFiles++;
+          }
         }
-        
-        const airtableRecordId = data.airtable?.records?.[0]?.id;
-
-        // 4. Update Firestore task with full details
-        const taskDetailsForFirestore = { ...values };
-        delete (taskDetailsForFirestore as any).cvOld;
-        delete (taskDetailsForFirestore as any).certificates;
-        delete (taskDetailsForFirestore as any).images;
-        delete (taskDetailsForFirestore as any).payment1;
-        delete (taskDetailsForFirestore as any).payment2;
-        
-
-        const finalTaskData: Partial<Task> = {
-            title: `مهمة لـ ${values.fullName} - ${values.services[0].type}`,
-            description: values.notes || '',
-            assignees: {
-                designerId: values.assignDesigner,
-                moderatorId: values.assignModerator,
-            },
-            client: {
-                name: values.fullName,
-                phone: values.phone,
-                notes: JSON.stringify({ // Store all other fields as notes
-                    jobTitle: values.jobTitle,
-                    email: values.email,
-                    whatsapp: values.whatsapp,
-                    address: values.address,
-                    education: values.education,
-                    skillsText: values.skillsText,
-                    skillsList: values.skillsList,
-                    experienceText: values.experienceText,
-                    experienceList: values.experienceList,
-                    services: values.services,
-                    totalAmount: values.totalAmount,
-                    paidAmount: values.paidAmount,
-                    currency: values.currency,
-                    paymentMethod: values.paymentMethod,
-                    generalNotes: values.notes,
-                })
-            },
-            dueDate: values.taskDate ? new Date(values.taskDate) as any : undefined,
-            details: taskDetailsForFirestore, // Storing all form values
-            attachments,
-            airtableId: airtableRecordId,
-            updatedAt: serverTimestamp(),
-        };
-
-        // await updateDoc(docRef, finalTaskData);
-        
-        toast({ title: 'تم الحفظ', description: 'تم إنشاء المهمة بنجاح.' });
-        form.reset();
-        // router.push('/dashboard');
-        
-    } catch (e:any) {
+      });
+  
+      // Create a payload for all other data
+      const payload: Record<string, any> = {};
+      for (const key in values) {
+        if (!fileFields.includes(key as any)) {
+          payload[key] = (values as any)[key];
+        }
+      }
+  
+      // Serialize arrays into the payload
+      payload.services = JSON.stringify(values.services);
+      payload.skillsList = JSON.stringify(values.skillsList);
+      payload.experienceList = JSON.stringify(values.experienceList);
+  
+      // Append the payload as a single JSON string
+      fd.append('payload', JSON.stringify(payload));
+  
+      // Log for debugging
+      console.log('FormData prepared:', { payload: JSON.parse(fd.get('payload') as string), fileCount: totalFiles });
+  
+      const res = await fetch('/api/create-task', { method: 'POST', body: fd });
+      const data = await res.json();
+  
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || 'فشل إنشاء المهمة في Airtable.');
+      }
+  
+      toast({ title: 'تم الحفظ', description: `تم إنشاء المهمة بنجاح، Airtable ID: ${data.airtableRecordIds.join(', ')}` });
+      form.reset();
+  
+    } catch (e: any) {
       toast({ title: 'خطأ', variant: 'destructive', description: e?.message || 'حدث خطأ غير متوقع' });
     } finally {
       setSubmitting(false);

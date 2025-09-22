@@ -12,6 +12,7 @@ import {
   query,
   collection,
   where,
+  Firestore
 } from "firebase/firestore";
 import {
   getStorage,
@@ -32,11 +33,22 @@ const firebaseConfig = {
   "messagingSenderId": "717725059834"
 };
 
-const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
+let app: FirebaseApp;
+let db: Firestore;
+
+if (!getApps().length) {
+    app = initializeApp(firebaseConfig);
+    db = initializeFirestore(app, {
+        // This is necessary to connect to the correct database instance
+        // if it's not in the default location.
+        databaseId: "(default)",
+    });
+} else {
+    app = getApp();
+    db = getFirestore(app);
+}
+
 const auth = getAuth(app);
-
-const db = getFirestore(app);
-
 const storage = getStorage(app);
 const messaging = (typeof window !== 'undefined') ? getMessaging(app) : null;
 

@@ -1,8 +1,11 @@
-const { AIRTABLE_TOKEN, AIRTABLE_BASE_ID, AIRTABLE_TABLE_ID } = process.env;
+// src/lib/airtable.ts
+const { AIRTABLE_TOKEN, AIRTABLE_BASE_ID, AIRTABLE_TABLE } = process.env;
 
-const AT_BASE = `https://api.airtable.com/v0/${AIRTABLE_BASE_ID}/${AIRTABLE_TABLE_ID}`;
+if (!AIRTABLE_TOKEN || !AIRTABLE_BASE_ID || !AIRTABLE_TABLE) {
+  throw new Error('Missing Airtable env vars');
+}
 
-type Attachment = { url: string; filename?: string };
+const AT_BASE = `https://api.airtable.com/v0/${AIRTABLE_BASE_ID}/${AIRTABLE_TABLE}`;
 
 export async function createAirtableRecord(fields: Record<string, any>) {
   const res = await fetch(`${AT_BASE}?typecast=true`, {
@@ -11,18 +14,13 @@ export async function createAirtableRecord(fields: Record<string, any>) {
       Authorization: `Bearer ${AIRTABLE_TOKEN}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({
-      records: [{ fields }],
-    }),
+    body: JSON.stringify({ records: [{ fields }] }),
   });
-
   const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data?.error?.message || 'Airtable error');
-  }
-  return data;
+  if (!res.ok) throw new Error(data?.error?.message || 'Airtable error');
+  return data?.records?.[0];
 }
 
-export function asAttachmentArray(items: Attachment[]) {
-  return items.map(a => ({ url: a.url, filename: a.filename }));
+export function asAttachmentArray(items: { url: string; filename?: string }[]) {
+  return items.map((a) => ({ url: a.url, filename: a.filename }));
 }
