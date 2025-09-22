@@ -1,8 +1,7 @@
 
 import type { Metadata } from 'next';
 import './globals.css';
-import { AuthProvider } from '@/lib/auth-provider';
-import { Toaster } from '@/components/ui/toaster';
+import { ClientProviders } from '@/lib/client-providers';
 
 export const metadata: Metadata = {
   title: 'CVEEEZ Dash',
@@ -22,10 +21,9 @@ export default function RootLayout({
         <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=PT+Sans:wght@400;700&display=swap" rel="stylesheet" />
       </head>
       <body className="font-body antialiased">
-        <AuthProvider>
+        <ClientProviders>
           {children}
-          <Toaster />
-        </AuthProvider>
+        </ClientProviders>
       </body>
     </html>
   );
