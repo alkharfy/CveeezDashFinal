@@ -1,32 +1,25 @@
 'use client';
 
 import * as React from 'react';
-import { useForm } from 'react-hook-form';
+import { useRouter } from 'next/navigation';
+import { useForm, useFieldArray, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
+
 import { Button } from '@/components/ui/button';
 import {
-  Form,
-  FormControl,
-  FormDescription,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
+  Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage,
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
-import { CloudUpload, Save, RotateCcw } from 'lucide-react';
-import { useRouter } from 'next/navigation';
+import {
+  CloudUpload, Save, RotateCcw, Plus, Trash2, X,
+} from 'lucide-react';
 
 const SERVICE_TYPES = [
   'سيرة ذاتية (ATS)',
@@ -50,265 +43,697 @@ const PAYMENT_METHODS = [
   'تحويله بنكيه',
 ];
 
-const formSchema = z.object({
-  clientName: z.string().min(2, { message: 'يجب إدخال اسم العميل.' }),
-  phone: z.string().min(10, { message: 'يجب إدخال رقم هاتف صحيح.' }),
-  service: z.string().min(1, { message: 'يجب اختيار نوع الخدمة.' }),
-  language: z.string().min(1, { message: 'يجب اختيار اللغة.' }),
-  deliveryDuration: z.string().min(1, { message: 'يجب اختيار مدة التسليم.' }),
-  paymentMethod: z.string().min(1, { message: 'يجب اختيار طريقة الدفع.' }),
+const MONTHS = [
+  'يناير','فبراير','مارس','أبريل','مايو','يونيو',
+  'يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر',
+];
+
+// ============== Schemas ==============
+const experienceItemSchema = z.object({
+  companyName: z.string().optional(),
+  jobTitle: z.string().optional(),
+  startMonth: z.string().optional(),
+  startYear: z.string().optional(),
+  endMonth: z.string().optional().nullable(),
+  endYear: z.string().optional().nullable(),
+  isCurrent: z.boolean().default(false),
   notes: z.string().optional(),
-  files: z.custom<FileList>().optional(),
+});
+
+const serviceItemSchema = z.object({
+  type: z.string().min(1, { message: 'اختر نوع الخدمة.' }),
+  language: z.string().min(1, { message: 'اختر اللغة.' }),
+  delivery: z.string().min(1, { message: 'اختر مدة التسليم.' }),
+  notes: z.string().optional(),
+});
+
+const formSchema = z.object({
+  // عميل
+  clientName: z.string().min(2, { message: 'يجب إدخال اسم العميل.' }),
+  jobTitle: z.string().optional(),
+  phone: z.string().min(6, { message: 'أدخل رقم هاتف صحيح.' }),
+  email: z.string().email({ message: 'صيغة بريد غير صحيحة.' }).optional().or(z.literal('')),
+  whatsapp: z.string().optional(),
+  address: z.string().optional(),
+  education: z.string().optional(),
+
+  // مهارات
+  skillsText: z.string().optional(),
+  skillsList: z.array(z.string()).default([]),
+
+  // خبرات
+  experienceText: z.string().optional(),
+  experienceList: z.array(experienceItemSchema).min(1, { message: 'أضف خبرة أو اترك الافتراضي.' }),
+
+  // تاريخ المهمة
+  taskDate: z.string().min(1, { message: 'اختر تاريخ المهمة.' }),
+
+  // خدمات
+  services: z.array(serviceItemSchema).min(1, { message: 'أضف خدمة واحدة على الأقل.' }),
+
+  // تعيين
+  designerUid: z.string().min(1, { message: 'اختر المصمم.' }),
+  moderatorUid: z.string().min(1, { message: 'اختر المودريتور.' }),
+
+  // مالي
+  totalAmount: z.coerce.number().min(0),
+  paidAmount: z.coerce.number().min(0),
+  remaining: z.coerce.number().min(0),
+  paymentMethod: z.string().min(1, { message: 'اختر طريقة الدفع.' }),
+  currency: z.literal('EGP'),
+
+  // ملاحظات عامة
+  notes: z.string().optional(),
+
+  // ملفات مصنّفة
+  cvOld: z.custom<FileList>().optional(),
+  certificates: z.custom<FileList>().optional(),
+  images: z.custom<FileList>().optional(),
+  payment1: z.custom<FileList>().optional(),
+  payment2: z.custom<FileList>().optional(),
 });
 
 type FormValues = z.infer<typeof formSchema>;
 
+type TeamUser = { uid: string; name?: string; email?: string };
+
+// ============== Component ==============
 export default function CreateTaskPage() {
-  const { toast } = useToast();
   const router = useRouter();
+  const { toast } = useToast();
+
+  const today = new Date();
+  const defaultDate = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
+
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
       clientName: '',
+      jobTitle: '',
       phone: '',
-      service: '',
-      language: '',
-      deliveryDuration: '',
-      paymentMethod: '',
+      email: '',
+      whatsapp: '',
+      address: '',
+      education: '',
+
+      skillsText: '',
+      skillsList: [],
+
+      experienceText: '',
+      experienceList: [{
+        companyName: '',
+        jobTitle: '',
+        startMonth: '',
+        startYear: '',
+        endMonth: '',
+        endYear: '',
+        isCurrent: false,
+        notes: '',
+      }],
+
+      taskDate: defaultDate,
+
+      services: [{ type: SERVICE_TYPES[0], language: LANGUAGES[0], delivery: DELIVERY_OPTIONS[3], notes: '' }],
+
+      designerUid: '',
+      moderatorUid: '',
+
+      totalAmount: 0,
+      paidAmount: 0,
+      remaining: 0,
+      paymentMethod: PAYMENT_METHODS[0],
+      currency: 'EGP',
+
       notes: '',
     },
+    mode: 'onBlur',
   });
 
-  const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const { control, watch, setValue, handleSubmit, reset, formState: { isSubmitting, errors } } = form;
 
+  // Arrays
+  const servicesFA = useFieldArray({ control, name: 'services' });
+  const expFA = useFieldArray({ control, name: 'experienceList' });
+
+  // المهارات (إدارة يدويًا)
+  const skillsList = watch('skillsList');
+  const [skillDraft, setSkillDraft] = React.useState('');
+  const addSkill = () => {
+    const s = skillDraft.trim();
+    if (!s) return;
+    setValue('skillsList', [...skillsList, s], { shouldDirty: true });
+    setSkillDraft('');
+  };
+  const removeSkillAt = (idx: number) => {
+    setValue('skillsList', skillsList.filter((_, i) => i !== idx), { shouldDirty: true });
+  };
+
+  // احسب الباقي تلقائيًا
+  const total = watch('totalAmount');
+  const paid = watch('paidAmount');
+  React.useEffect(() => {
+    const r = Math.max((Number(total) || 0) - (Number(paid) || 0), 0);
+    setValue('remaining', r, { shouldDirty: true });
+  }, [total, paid, setValue]);
+
+  // جلب الفريق (اختياري): لو عندك API جاهز رجّع مصممين ومودريتورز حسب رول Firebase
+  const [designers, setDesigners] = React.useState<TeamUser[]>([]);
+  const [moderators, setModerators] = React.useState<TeamUser[]>([]);
+  React.useEffect(() => {
+    // TODO: بدّل الروابط حسب API عندك أو استخدم Firebase Client SDK
+    // fetch('/api/team?role=designer').then(r=>r.json()).then(setDesigners).catch(()=>{});
+    // fetch('/api/team?role=moderator').then(r=>r.json()).then(setModerators).catch(()=>{});
+  }, []);
+
+  // ============== Submit ==============
   async function onSubmit(values: FormValues) {
-    setIsSubmitting(true);
     const formData = new FormData();
+    // payload كـ JSON (كل الداتا النصية/القوائم)
+    const payload = {
+      clientName: values.clientName,
+      jobTitle: values.jobTitle,
+      phone: values.phone,
+      email: values.email,
+      whatsapp: values.whatsapp,
+      address: values.address,
+      education: values.education,
 
-    Object.entries(values).forEach(([key, value]) => {
-      if (key === 'files') {
-        if (value) {
-          Array.from(value as FileList).forEach((file) => {
-            formData.append('files', file);
-          });
-        }
-      } else if (value) {
-        formData.append(key, value as string);
-      }
-    });
+      skillsText: values.skillsText,
+      skillsList: values.skillsList,
+
+      experienceText: values.experienceText,
+      experienceList: values.experienceList,
+
+      taskDate: values.taskDate,
+
+      services: values.services,
+
+      designerUid: values.designerUid,
+      moderatorUid: values.moderatorUid,
+
+      totalAmount: values.totalAmount,
+      paidAmount: values.paidAmount,
+      remaining: values.remaining,
+      paymentMethod: values.paymentMethod,
+      currency: values.currency,
+
+      notes: values.notes,
+      status: 'new',
+    };
+    formData.append('payload', JSON.stringify(payload));
+
+    // ملفات مصنّفة
+    const appendFiles = (fl?: FileList | null, key?: string) => {
+      if (!fl || !key) return;
+      Array.from(fl).forEach(file => formData.append(key, file));
+    };
+    appendFiles(values.cvOld as FileList, 'cvOld');
+    appendFiles(values.certificates as FileList, 'certificates');
+    appendFiles(values.images as FileList, 'images');
+    appendFiles(values.payment1 as FileList, 'payment1');
+    appendFiles(values.payment2 as FileList, 'payment2');
 
     try {
-      const res = await fetch('/api/create-task', {
-        method: 'POST',
-        body: formData,
-      });
-
-      const data = await res.json();
+      const res = await fetch('/api/create-task', { method: 'POST', body: formData });
+      const data = await res.json().catch(() => ({}));
 
       if (!res.ok || !data?.ok) {
-        throw new Error(data?.error || "فشل في إنشاء المهمة.");
+        throw new Error(data?.error || 'فشل في إنشاء المهمة.');
       }
 
-      toast({
-        title: 'نجاح!',
-        description: 'تم إنشاء المهمة الجديدة بنجاح.',
-      });
-      form.reset();
+      toast({ title: 'نجاح!', description: 'تم إنشاء المهمة الجديدة بنجاح.' });
+      reset(); // افراغ النموذج
       router.push('/dashboard');
-
     } catch (err: any) {
       console.error(err);
       toast({
         title: 'خطأ في إنشاء المهمة',
-        description: err.message || 'حدث خطأ غير متوقع.',
+        description: err?.message || 'حدث خطأ غير متوقع.',
         variant: 'destructive',
       });
-    } finally {
-      setIsSubmitting(false);
     }
   }
 
   return (
     <div className="space-y-6">
       <h1 className="text-3xl font-bold tracking-tight font-headline">إنشاء مهمة جديدة</h1>
+
       <Card>
-        <CardHeader>
-          <CardTitle>تفاصيل المهمة</CardTitle>
-        </CardHeader>
+        <CardHeader><CardTitle>👤 بيانات العميل</CardTitle></CardHeader>
         <CardContent>
           <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
-              <div className="grid md:grid-cols-2 gap-8">
-                <FormField
-                  control={form.control}
-                  name="clientName"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>اسم العميل</FormLabel>
-                      <FormControl>
-                        <Input placeholder="مثال: محمد أحمد" {...field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="phone"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>رقم الهاتف</FormLabel>
-                      <FormControl>
-                        <Input placeholder="مثال: 01012345678" {...field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="service"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>نوع الخدمة</FormLabel>
-                      <Select onValueChange={field.onChange} defaultValue={field.value}>
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="اختر نوع الخدمة" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {SERVICE_TYPES.map((s) => (
-                            <SelectItem key={s} value={s}>{s}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="language"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>اللغة</FormLabel>
-                      <Select onValueChange={field.onChange} defaultValue={field.value}>
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="اختر اللغة" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {LANGUAGES.map((l) => (
-                            <SelectItem key={l} value={l}>{l}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="deliveryDuration"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>مدة التسليم</FormLabel>
-                      <Select onValueChange={field.onChange} defaultValue={field.value}>
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="اختر مدة التسليم" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {DELIVERY_OPTIONS.map((d) => (
-                            <SelectItem key={d} value={d}>{d}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="paymentMethod"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>طريقة الدفع</FormLabel>
-                      <Select onValueChange={field.onChange} defaultValue={field.value}>
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="اختر طريقة الدفع" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {PAYMENT_METHODS.map((p) => (
-                            <SelectItem key={p} value={p}>{p}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+            <form onSubmit={handleSubmit(onSubmit)} className="space-y-10">
+              <div className="grid md:grid-cols-2 gap-6">
+                <FormField control={control} name="clientName" render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>الاسم الكامل *</FormLabel>
+                    <FormControl><Input placeholder="مثال: محمد أحمد" {...field} /></FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )} />
+                <FormField control={control} name="jobTitle" render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>المسمى الوظيفي</FormLabel>
+                    <FormControl><Input placeholder="مثال: مصمم جرافيك" {...field} /></FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )} />
+
+                <FormField control={control} name="phone" render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>رقم الهاتف *</FormLabel>
+                    <FormControl><Input placeholder="مثال: 01012345678" {...field} /></FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )} />
+                <FormField control={control} name="email" render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>البريد الإلكتروني</FormLabel>
+                    <FormControl><Input placeholder="example@email.com" {...field} /></FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )} />
+
+                <FormField control={control} name="whatsapp" render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>رقم الواتساب (اختياري)</FormLabel>
+                    <FormControl><Input placeholder="+2010..." {...field} /></FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )} />
+                <FormField control={control} name="address" render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>العنوان</FormLabel>
+                    <FormControl><Input placeholder="المدينة / الدولة" {...field} /></FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )} />
+
+                <FormField control={control} name="education" render={({ field }) => (
+                  <FormItem className="md:col-span-2">
+                    <FormLabel>المؤهل التعليمي</FormLabel>
+                    <FormControl><Textarea placeholder="بكالوريوس ... / دبلومة ..." className="resize-y" {...field} /></FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )} />
               </div>
 
-              <FormField
-                control={form.control}
-                name="files"
-                render={({ field: { onChange, value, ...rest } }) => (
-                  <FormItem>
-                    <FormLabel>المرفقات</FormLabel>
-                    <FormControl>
-                      <div className="relative">
-                        <CloudUpload className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
-                        <Input
-                          type="file"
-                          multiple
-                          className="pl-10"
-                          {...rest}
-                          onChange={(event) => {
-                            onChange(event.target.files);
-                          }}
-                        />
-                      </div>
-                    </FormControl>
-                    <FormDescription>
-                      يمكنك رفع ملفات متعددة مثل السيرة الذاتية القديمة أو الشهادات.
-                    </FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="notes"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>ملاحظات إضافية</FormLabel>
-                    <FormControl>
-                      <Textarea
-                        placeholder="أضف أي ملاحظات أو تفاصيل إضافية هنا..."
-                        className="resize-y"
-                        {...field}
+              {/* المهارات */}
+              <Card className="border-dashed">
+                <CardHeader><CardTitle>🧩 المهارات</CardTitle></CardHeader>
+                <CardContent className="space-y-4">
+                  <FormField control={control} name="skillsText" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>المهارات (نص حر)</FormLabel>
+                      <FormControl><Textarea placeholder="اكتب المهارات كوصف عام..." className="resize-y" {...field} /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                  <div className="grid md:grid-cols-3 gap-3">
+                    <div className="md:col-span-2">
+                      <Input
+                        placeholder="أضف مهارة منفصلة (Enter لإضافة)"
+                        value={skillDraft}
+                        onChange={(e) => setSkillDraft(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addSkill(); } }}
                       />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+                    </div>
+                    <div className="flex md:justify-end">
+                      <Button type="button" variant="outline" onClick={addSkill}>
+                        <Plus className="mr-2 h-4 w-4" /> إضافة مهارة
+                      </Button>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {skillsList.map((s, i) => (
+                      <span key={`${s}-${i}`} className="inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm">
+                        {s}
+                        <button type="button" onClick={() => removeSkillAt(i)} className="opacity-70 hover:opacity-100">
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </span>
+                    ))}
+                    {!skillsList.length && <span className="text-sm text-muted-foreground">لا توجد مهارات منفصلة بعد.</span>}
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* الخبرات */}
+              <Card className="border-dashed">
+                <CardHeader><CardTitle>🏢 الخبرات العملية</CardTitle></CardHeader>
+                <CardContent className="space-y-6">
+                  <FormField control={control} name="experienceText" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>الخبرات (نص حر)</FormLabel>
+                      <FormControl><Textarea placeholder="اكتب ملخص خبراتك بشكل حر..." className="resize-y" {...field} /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+
+                  {expFA.fields.map((f, index) => (
+                    <div key={f.id} className="rounded-lg border p-4 space-y-4">
+                      <div className="grid md:grid-cols-2 gap-4">
+                        <FormField control={control} name={`experienceList.${index}.companyName`} render={({ field }) => (
+                          <FormItem><FormLabel>اسم الشركة</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>
+                        )} />
+                        <FormField control={control} name={`experienceList.${index}.jobTitle`} render={({ field }) => (
+                          <FormItem><FormLabel>المسمى الوظيفي</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>
+                        )} />
+                      </div>
+
+                      <div className="grid md:grid-cols-4 gap-4">
+                        <FormField control={control} name={`experienceList.${index}.startMonth`} render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>شهر البداية</FormLabel>
+                            <Select onValueChange={field.onChange} defaultValue={field.value}>
+                              <FormControl><SelectTrigger><SelectValue placeholder="اختر" /></SelectTrigger></FormControl>
+                              <SelectContent>{MONTHS.map(m => <SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
+                            </Select>
+                            <FormMessage />
+                          </FormItem>
+                        )} />
+                        <FormField control={control} name={`experienceList.${index}.startYear`} render={({ field }) => (
+                          <FormItem><FormLabel>سنة البداية</FormLabel><FormControl><Input placeholder="مثال: 2022" {...field} /></FormControl><FormMessage /></FormItem>
+                        )} />
+                        <FormField control={control} name={`experienceList.${index}.endMonth`} render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>شهر النهاية</FormLabel>
+                            <Select onValueChange={field.onChange} defaultValue={field.value || ''}>
+                              <FormControl><SelectTrigger><SelectValue placeholder="—" /></SelectTrigger></FormControl>
+                              <SelectContent>
+                                <SelectItem value="">—</SelectItem>
+                                {MONTHS.map(m => <SelectItem key={m} value={m}>{m}</SelectItem>)}
+                              </SelectContent>
+                            </Select>
+                            <FormMessage />
+                          </FormItem>
+                        )} />
+                        <FormField control={control} name={`experienceList.${index}.endYear`} render={({ field }) => (
+                          <FormItem><FormLabel>سنة النهاية</FormLabel><FormControl><Input placeholder="مثال: 2023" {...field} /></FormControl><FormMessage /></FormItem>
+                        )} />
+                      </div>
+
+                      <div className="grid md:grid-cols-1 gap-4">
+                        <Controller
+                          control={control}
+                          name={`experienceList.${index}.isCurrent`}
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>هل الوظيفة الحالية؟</FormLabel>
+                              <div className="flex items-center gap-3">
+                                <input
+                                  type="checkbox"
+                                  className="h-4 w-4"
+                                  checked={!!field.value}
+                                  onChange={(e) => field.onChange(e.target.checked)}
+                                />
+                                <FormDescription>لو محددة كحالية، ممكن تسيب النهاية فاضية.</FormDescription>
+                              </div>
+                            </FormItem>
+                          )}
+                        />
+                        <FormField control={control} name={`experienceList.${index}.notes`} render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>ملاحظات على الخبرة</FormLabel>
+                            <FormControl><Textarea className="resize-y" {...field} /></FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )} />
+                      </div>
+
+                      <div className="flex justify-end">
+                        <Button type="button" variant="ghost" className="text-red-600" onClick={() => expFA.remove(index)}>
+                          <Trash2 className="mr-2 h-4 w-4" /> حذف الخبرة
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => expFA.append({
+                      companyName: '',
+                      jobTitle: '',
+                      startMonth: '',
+                      startYear: '',
+                      endMonth: '',
+                      endYear: '',
+                      isCurrent: false,
+                      notes: '',
+                    })}
+                  >
+                    <Plus className="mr-2 h-4 w-4" /> إضافة خبرة
+                  </Button>
+                </CardContent>
+              </Card>
+
+              {/* تاريخ المهمة */}
+              <Card className="border-dashed">
+                <CardHeader><CardTitle>🗓️ تاريخ المهمة</CardTitle></CardHeader>
+                <CardContent>
+                  <FormField control={control} name="taskDate" render={({ field }) => (
+                    <FormItem className="max-w-xs">
+                      <FormLabel>تاريخ المهمة</FormLabel>
+                      <FormControl><Input type="date" {...field} /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                </CardContent>
+              </Card>
+
+              {/* الخدمات */}
+              <Card className="border-dashed">
+                <CardHeader><CardTitle>🛠️ الخدمات المطلوبة</CardTitle></CardHeader>
+                <CardContent className="space-y-6">
+                  {servicesFA.fields.map((f, index) => (
+                    <div key={f.id} className="rounded-lg border p-4 space-y-4">
+                      <div className="grid md:grid-cols-3 gap-4">
+                        <FormField control={control} name={`services.${index}.type`} render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>نوع الخدمة</FormLabel>
+                            <Select onValueChange={field.onChange} defaultValue={field.value}>
+                              <FormControl><SelectTrigger><SelectValue placeholder="اختر نوع الخدمة" /></SelectTrigger></FormControl>
+                              <SelectContent>{SERVICE_TYPES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
+                            </Select>
+                            <FormMessage />
+                          </FormItem>
+                        )} />
+                        <FormField control={control} name={`services.${index}.language`} render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>اللغة</FormLabel>
+                            <Select onValueChange={field.onChange} defaultValue={field.value}>
+                              <FormControl><SelectTrigger><SelectValue placeholder="اختر اللغة" /></SelectTrigger></FormControl>
+                              <SelectContent>{LANGUAGES.map(l => <SelectItem key={l} value={l}>{l}</SelectItem>)}</SelectContent>
+                            </Select>
+                            <FormMessage />
+                          </FormItem>
+                        )} />
+                        <FormField control={control} name={`services.${index}.delivery`} render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>مدة التسليم</FormLabel>
+                            <Select onValueChange={field.onChange} defaultValue={field.value}>
+                              <FormControl><SelectTrigger><SelectValue placeholder="اختر المدة" /></SelectTrigger></FormControl>
+                              <SelectContent>{DELIVERY_OPTIONS.map(d => <SelectItem key={d} value={d}>{d}</SelectItem>)}</SelectContent>
+                            </Select>
+                            <FormMessage />
+                          </FormItem>
+                        )} />
+                      </div>
+                      <FormField control={control} name={`services.${index}.notes`} render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>ملاحظات على الخدمة</FormLabel>
+                          <FormControl><Textarea className="resize-y" {...field} /></FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )} />
+                      <div className="flex justify-end">
+                        <Button type="button" variant="ghost" className="text-red-600" onClick={() => servicesFA.remove(index)}>
+                          <Trash2 className="mr-2 h-4 w-4" /> حذف الخدمة
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => servicesFA.append({ type: SERVICE_TYPES[0], language: LANGUAGES[0], delivery: DELIVERY_OPTIONS[3], notes: '' })}
+                  >
+                    <Plus className="mr-2 h-4 w-4" /> إضافة خدمة
+                  </Button>
+                </CardContent>
+              </Card>
+
+              {/* التعيين */}
+              <Card className="border-dashed">
+                <CardHeader><CardTitle>👥 التعيين</CardTitle></CardHeader>
+                <CardContent className="grid md:grid-cols-2 gap-6">
+                  {/* المصمم */}
+                  {designers.length > 0 ? (
+                    <FormField control={control} name="designerUid" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>المصمم *</FormLabel>
+                        <Select onValueChange={field.onChange} defaultValue={field.value}>
+                          <FormControl><SelectTrigger><SelectValue placeholder="اختر المصمم" /></SelectTrigger></FormControl>
+                          <SelectContent>
+                            {designers.map(u => (
+                              <SelectItem key={u.uid} value={u.uid}>{u.name || u.email || u.uid}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                  ) : (
+                    <FormField control={control} name="designerUid" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>المصمم (UID أو Email) *</FormLabel>
+                        <FormControl><Input placeholder="uid/email" {...field} /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                  )}
+
+                  {/* المودريتور */}
+                  {moderators.length > 0 ? (
+                    <FormField control={control} name="moderatorUid" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>المودريتور *</FormLabel>
+                        <Select onValueChange={field.onChange} defaultValue={field.value}>
+                          <FormControl><SelectTrigger><SelectValue placeholder="اختر المودريتور" /></SelectTrigger></FormControl>
+                          <SelectContent>
+                            {moderators.map(u => (
+                              <SelectItem key={u.uid} value={u.uid}>{u.name || u.email || u.uid}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                  ) : (
+                    <FormField control={control} name="moderatorUid" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>المودريتور (UID أو Email) *</FormLabel>
+                        <FormControl><Input placeholder="uid/email" {...field} /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* الجزء المالي */}
+              <Card className="border-dashed">
+                <CardHeader><CardTitle>💰 الجزء المالي</CardTitle></CardHeader>
+                <CardContent>
+                  <div className="grid md:grid-cols-3 gap-6">
+                    <FormField control={control} name="totalAmount" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>المبلغ الإجمالي *</FormLabel>
+                        <FormControl><Input type="number" min={0} {...field} /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                    <FormField control={control} name="paidAmount" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>المبلغ المدفوع *</FormLabel>
+                        <FormControl><Input type="number" min={0} {...field} /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                    <FormField control={control} name="remaining" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>المبلغ المتبقي</FormLabel>
+                        <FormControl><Input type="number" min={0} {...field} disabled /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                  </div>
+                  <div className="grid md:grid-cols-2 gap-6 mt-4">
+                    <FormField control={control} name="paymentMethod" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>طريقة الدفع</FormLabel>
+                        <Select onValueChange={field.onChange} defaultValue={field.value}>
+                          <FormControl><SelectTrigger><SelectValue placeholder="اختر" /></SelectTrigger></FormControl>
+                          <SelectContent>
+                            {PAYMENT_METHODS.map(p => <SelectItem key={p} value={p}>{p}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                    <FormField control={control} name="currency" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>العملة</FormLabel>
+                        <FormControl><Input {...field} disabled /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* المرفقات */}
+              <Card className="border-dashed">
+                <CardHeader><CardTitle>📎 المرفقات</CardTitle></CardHeader>
+                <CardContent className="grid md:grid-cols-2 gap-6">
+                  {([
+                    { name: 'cvOld', label: 'CV قديم' },
+                    { name: 'certificates', label: 'شهادات' },
+                    { name: 'images', label: 'صور' },
+                    { name: 'payment1', label: 'إيصال الدفع الأول' },
+                    { name: 'payment2', label: 'إيصال الدفع الثاني' },
+                  ] as const).map((f) => (
+                    <FormField
+                      key={f.name}
+                      control={control}
+                      name={f.name}
+                      render={({ field: { onChange, value, ...rest } }) => (
+                        <FormItem>
+                          <FormLabel>{f.label}</FormLabel>
+                          <FormControl>
+                            <div className="relative">
+                              <CloudUpload className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
+                              <Input
+                                type="file"
+                                multiple
+                                className="pl-10"
+                                {...rest}
+                                onChange={(e) => onChange(e.target.files)}
+                              />
+                            </div>
+                          </FormControl>
+                          <FormDescription>يمكنك رفع ملفات متعددة.</FormDescription>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  ))}
+                </CardContent>
+              </Card>
+
+              {/* ملاحظات عامة + أزرار */}
+              <Card className="border-dashed">
+                <CardHeader><CardTitle>📝 ملاحظات عامة</CardTitle></CardHeader>
+                <CardContent>
+                  <FormField control={control} name="notes" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>ملاحظات إضافية</FormLabel>
+                      <FormControl><Textarea placeholder="أضف أي ملاحظات أو تفاصيل إضافية هنا..." className="resize-y" {...field} /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                </CardContent>
+              </Card>
 
               <div className="flex justify-end gap-4">
-                 <Button type="button" variant="outline" onClick={() => form.reset()} disabled={isSubmitting}>
+                <Button type="button" variant="outline" onClick={() => reset()} disabled={isSubmitting}>
                   <RotateCcw className="mr-2 h-4 w-4" />
                   إعادة تعيين
                 </Button>
                 <Button type="submit" disabled={isSubmitting}>
-                   {isSubmitting ? 'جاري الحفظ...' : 'حفظ المهمة'}
-                   {!isSubmitting && <Save className="ml-2 h-4 w-4" />}
+                  {isSubmitting ? 'جاري الحفظ...' : 'حفظ المهمة'}
+                  {!isSubmitting && <Save className="ml-2 h-4 w-4" />}
                 </Button>
               </div>
             </form>
