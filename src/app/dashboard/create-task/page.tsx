@@ -1,183 +1,320 @@
-
 'use client';
-import React, { useState, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
-import { useDropzone } from 'react-dropzone';
+
+import * as React from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import * as z from 'zod';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import {
+  Form,
+  FormControl,
+  FormDescription,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
-import { CloudUpload, X, File as FileIcon } from 'lucide-react';
+import { CloudUpload, Save, RotateCcw } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 
-// --- Main Create Task Component ---
-const CreateTaskPage: React.FC = () => {
-  const router = useRouter();
+const SERVICE_TYPES = [
+  'سيرة ذاتية (ATS)',
+  'سيرة ذاتية (Standard)',
+  'تحسين بروفايل لينكدإن',
+  'سيرة ذاتية بنمط Europass',
+  'بورتفوليو أعمال',
+  'التقديم على 1000 وظيفة',
+  'تعديل/تحسين السيرة',
+  'سيرة ذاتية بنمط الخليج',
+];
+
+const LANGUAGES = ['عربي','إنجليزي','ثنائي (ع+E)','فرنسي','ألماني','صيني','ياباني','روسي','برتغالي'];
+const DELIVERY_OPTIONS = ['3 ساعات','6 ساعات','12 ساعة','24 ساعة','48 ساعة','72 ساعة'];
+const PAYMENT_METHODS = [
+  'instapay',
+  'فودفون كاش 1065236963',
+  'فودفون كاش 01029010778',
+  'Payment request paysky',
+  'لينك دفع كاشير',
+  'تحويله بنكيه',
+];
+
+const formSchema = z.object({
+  clientName: z.string().min(2, { message: 'يجب إدخال اسم العميل.' }),
+  phone: z.string().min(10, { message: 'يجب إدخال رقم هاتف صحيح.' }),
+  service: z.string().min(1, { message: 'يجب اختيار نوع الخدمة.' }),
+  language: z.string().min(1, { message: 'يجب اختيار اللغة.' }),
+  deliveryDuration: z.string().min(1, { message: 'يجب اختيار مدة التسليم.' }),
+  paymentMethod: z.string().min(1, { message: 'يجب اختيار طريقة الدفع.' }),
+  notes: z.string().optional(),
+  files: z.custom<FileList>().optional(),
+});
+
+type FormValues = z.infer<typeof formSchema>;
+
+export default function CreateTaskPage() {
   const { toast } = useToast();
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const router = useRouter();
+  const form = useForm<FormValues>({
+    resolver: zodResolver(formSchema),
+    defaultValues: {
+      clientName: '',
+      phone: '',
+      service: '',
+      language: '',
+      deliveryDuration: '',
+      paymentMethod: '',
+      notes: '',
+    },
+  });
 
-  // --- Form State ---
-  const [clientName, setClientName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [service, setService] = useState('');
-  const [language, setLanguage] = useState('');
-  const [deliveryDuration, setDeliveryDuration] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState('');
-  const [notes, setNotes] = useState('');
-  const [files, setFiles] = useState<File[]>([]);
+  const [isSubmitting, setIsSubmitting] = React.useState(false);
 
-  // --- File Dropzone ---
-  const onDrop = useCallback((acceptedFiles: File[]) => {
-    setFiles(prevFiles => [...prevFiles, ...acceptedFiles]);
-  }, []);
-
-  const { getRootProps, getInputProps, isDragActive } = useDropzone({ onDrop });
-
-  const removeFile = (fileName: string) => {
-    setFiles(prevFiles => prevFiles.filter(f => f.name !== fileName));
-  };
-
-  // --- Handle Form Submission (Client-Side) ---
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (isSubmitting) return;
-
+  async function onSubmit(values: FormValues) {
     setIsSubmitting(true);
+    const formData = new FormData();
+
+    Object.entries(values).forEach(([key, value]) => {
+      if (key === 'files') {
+        if (value) {
+          Array.from(value as FileList).forEach((file) => {
+            formData.append('files', file);
+          });
+        }
+      } else if (value) {
+        formData.append(key, value as string);
+      }
+    });
 
     try {
-      const fd = new FormData();
-      fd.append('clientName', clientName);
-      fd.append('phone', phone);
-      fd.append('service', service);
-      fd.append('language', language);
-      fd.append('deliveryDuration', deliveryDuration);
-      fd.append('paymentMethod', paymentMethod);
-      fd.append('notes', notes);
-      files.forEach((f) => fd.append('files', f, f.name));
+      const res = await fetch('/api/create-task', {
+        method: 'POST',
+        body: formData,
+      });
 
-      const res = await fetch("/api/create-task", { method: "POST", body: fd });
-      
       const data = await res.json();
 
       if (!res.ok || !data?.ok) {
-        throw new Error(data?.error || "Failed to create task.");
+        throw new Error(data?.error || "فشل في إنشاء المهمة.");
       }
 
       toast({
-        title: "Success!",
-        description: "Task has been created successfully.",
+        title: 'نجاح!',
+        description: 'تم إنشاء المهمة الجديدة بنجاح.',
       });
-      router.push("/dashboard");
-      
+      form.reset();
+      router.push('/dashboard');
+
     } catch (err: any) {
       console.error(err);
       toast({
-        title: "Error",
-        description: err.message || 'An unexpected error occurred.',
-        variant: "destructive",
+        title: 'خطأ في إنشاء المهمة',
+        description: err.message || 'حدث خطأ غير متوقع.',
+        variant: 'destructive',
       });
     } finally {
       setIsSubmitting(false);
     }
-  };
+  }
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-3xl font-bold tracking-tight font-headline">Create New Task</h1>
-      <form onSubmit={handleSubmit}>
-        <Card>
-          <CardHeader>
-            <CardTitle>Task Details</CardTitle>
-            <CardDescription>Fill out the form below to create a new task.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="space-y-2">
-                <Label htmlFor="clientName">Client Name</Label>
-                <Input id="clientName" required value={clientName} onChange={(e) => setClientName(e.target.value)} placeholder="e.g. John Doe" />
+    <div className="space-y-6">
+      <h1 className="text-3xl font-bold tracking-tight font-headline">إنشاء مهمة جديدة</h1>
+      <Card>
+        <CardHeader>
+          <CardTitle>تفاصيل المهمة</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Form {...form}>
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
+              <div className="grid md:grid-cols-2 gap-8">
+                <FormField
+                  control={form.control}
+                  name="clientName"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>اسم العميل</FormLabel>
+                      <FormControl>
+                        <Input placeholder="مثال: محمد أحمد" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="phone"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>رقم الهاتف</FormLabel>
+                      <FormControl>
+                        <Input placeholder="مثال: 01012345678" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="service"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>نوع الخدمة</FormLabel>
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="اختر نوع الخدمة" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {SERVICE_TYPES.map((s) => (
+                            <SelectItem key={s} value={s}>{s}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="language"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>اللغة</FormLabel>
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="اختر اللغة" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {LANGUAGES.map((l) => (
+                            <SelectItem key={l} value={l}>{l}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="deliveryDuration"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>مدة التسليم</FormLabel>
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="اختر مدة التسليم" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {DELIVERY_OPTIONS.map((d) => (
+                            <SelectItem key={d} value={d}>{d}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="paymentMethod"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>طريقة الدفع</FormLabel>
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="اختر طريقة الدفع" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {PAYMENT_METHODS.map((p) => (
+                            <SelectItem key={p} value={p}>{p}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="phone">Phone Number</Label>
-                <Input id="phone" type="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="e.g. +1234567890" />
+
+              <FormField
+                control={form.control}
+                name="files"
+                render={({ field: { onChange, value, ...rest } }) => (
+                  <FormItem>
+                    <FormLabel>المرفقات</FormLabel>
+                    <FormControl>
+                      <div className="relative">
+                        <CloudUpload className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
+                        <Input
+                          type="file"
+                          multiple
+                          className="pl-10"
+                          {...rest}
+                          onChange={(event) => {
+                            onChange(event.target.files);
+                          }}
+                        />
+                      </div>
+                    </FormControl>
+                    <FormDescription>
+                      يمكنك رفع ملفات متعددة مثل السيرة الذاتية القديمة أو الشهادات.
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="notes"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>ملاحظات إضافية</FormLabel>
+                    <FormControl>
+                      <Textarea
+                        placeholder="أضف أي ملاحظات أو تفاصيل إضافية هنا..."
+                        className="resize-y"
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <div className="flex justify-end gap-4">
+                 <Button type="button" variant="outline" onClick={() => form.reset()} disabled={isSubmitting}>
+                  <RotateCcw className="mr-2 h-4 w-4" />
+                  إعادة تعيين
+                </Button>
+                <Button type="submit" disabled={isSubmitting}>
+                   {isSubmitting ? 'جاري الحفظ...' : 'حفظ المهمة'}
+                   {!isSubmitting && <Save className="ml-2 h-4 w-4" />}
+                </Button>
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="service">Service</Label>
-                <Select required onValueChange={setService} value={service}>
-                  <SelectTrigger id="service"><SelectValue placeholder="Select a service" /></SelectTrigger>
-                  <SelectContent>
-                    {[ 'sira-ats', 'sira-standard', 'linkedin-profile', 'europass-cv', 'portfolio', 'apply-1000-jobs', 'cv-enhancement', 'gulf-cv' ].map(s => <SelectItem key={s} value={s}>{s.replace(/-/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-               <div className="space-y-2">
-                <Label htmlFor="language">Language</Label>
-                <Select required onValueChange={setLanguage} value={language}>
-                  <SelectTrigger id="language"><SelectValue placeholder="Select a language" /></SelectTrigger>
-                  <SelectContent>
-                    {[ 'arabic', 'english', 'bilingual-ar-en', 'french', 'german' ].map(l => <SelectItem key={l} value={l}>{l.charAt(0).toUpperCase() + l.slice(1).replace(/-/g, ' ')}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="deliveryDuration">Delivery Duration</Label>
-                <Select required onValueChange={setDeliveryDuration} value={deliveryDuration}>
-                  <SelectTrigger id="deliveryDuration"><SelectValue placeholder="Select delivery time" /></SelectTrigger>
-                  <SelectContent>
-                    {[ '3-hours', '6-hours', '12-hours', '24-hours', '48-hours', '72-hours' ].map(d => <SelectItem key={d} value={d}>{d.replace('-', ' ')}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="paymentMethod">Payment Method</Label>
-                 <Select required onValueChange={setPaymentMethod} value={paymentMethod}>
-                  <SelectTrigger id="paymentMethod"><SelectValue placeholder="Select payment method" /></SelectTrigger>
-                  <SelectContent>
-                    {[ 'instapay', 'vodafone-cash-1', 'vodafone-cash-2', 'paysky-request', 'cashier-link', 'bank-transfer' ].map(p => <SelectItem key={p} value={p}>{p.replace(/-/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="notes">Notes</Label>
-              <Textarea id="notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Add any relevant notes here..." />
-            </div>
-            <div className="space-y-2">
-              <Label>File Attachments</Label>
-              <div {...getRootProps()} className={`flex justify-center items-center flex-col p-8 border-2 border-dashed rounded-lg cursor-pointer transition-colors ${isDragActive ? 'border-primary bg-primary/10' : 'border-border hover:border-primary/50'}`}>
-                <input {...getInputProps()} />
-                <CloudUpload className="h-10 w-10 text-muted-foreground mb-2" />
-                <p className="text-muted-foreground">Drag & drop files here, or click to browse.</p>
-              </div>
-               {files.length > 0 && (
-                <div className="mt-4 space-y-2">
-                  <h4 className="font-medium">Attached Files:</h4>
-                  <ul className="divide-y divide-border rounded-lg border">
-                    {files.map((file) => (
-                      <li key={file.name} className="flex items-center justify-between p-2">
-                        <div className="flex items-center gap-2">
-                          <FileIcon className="h-5 w-5 text-muted-foreground" />
-                          <span className="text-sm">{file.name}</span>
-                          <span className="text-xs text-muted-foreground">({(file.size / 1024).toFixed(2)} KB)</span>
-                        </div>
-                        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => removeFile(file.name)}>
-                          <X className="h-4 w-4" />
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
-            <Button type="submit" className="w-full" disabled={isSubmitting}>
-              {isSubmitting ? 'Creating Task...' : 'Create Task'}
-            </Button>
-          </CardContent>
-        </Card>
-      </form>
+            </form>
+          </Form>
+        </CardContent>
+      </Card>
     </div>
   );
-};
-
-export default CreateTaskPage;
+}

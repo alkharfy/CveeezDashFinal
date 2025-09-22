@@ -1,13 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
+export const runtime = "nodejs";
 
 export async function GET() {
-  // فحص سريع
   return NextResponse.json({
     ok: true,
     env: {
       AIRTABLE_PAT: !!process.env.AIRTABLE_PAT,
       AIRTABLE_BASE_ID: !!process.env.AIRTABLE_BASE_ID,
       AIRTABLE_TABLE_ID: !!process.env.AIRTABLE_TABLE_ID,
+      CLOUDINARY_CLOUD_NAME: !!process.env.CLOUDINARY_CLOUD_NAME,
+      CLOUDINARY_UPLOAD_PRESET: !!process.env.CLOUDINARY_UPLOAD_PRESET,
     },
   });
 }
@@ -29,23 +31,40 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: false, error: "Missing required fields." }, { status: 400 });
     }
 
-    // 1) رفع المرفقات (اختياري) لسيرفر خارجي
-    const attachmentUrls: { url: string }[] = [];
+    const cloudName = process.env.CLOUDINARY_CLOUD_NAME!;
+    const uploadPreset = process.env.CLOUDINARY_UPLOAD_PRESET!;
+    if (!cloudName || !uploadPreset) {
+      return NextResponse.json({ ok: false, error: "Missing Cloudinary env vars." }, { status: 500 });
+    }
+
+    const attachmentUrls: { url: string; filename?: string }[] = [];
+
     for (const f of files) {
+      const isPdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name);
+      const endpoint = `https://api.cloudinary.com/v1_1/${cloudName}/${isPdf ? "raw" : "auto"}/upload`;
+
       const body = new FormData();
       body.append("file", f, f.name);
-      const r = await fetch("https://tmp.ninja/upload.php", { method: "POST", body });
-      const text = await r.text();
-      if (!r.ok) {
+      body.append("upload_preset", uploadPreset); // unsigned preset
+      
+      const up = await fetch(endpoint, { method: "POST", body });
+      const raw = await up.text();
+      let payload: any;
+      try { payload = JSON.parse(raw); } catch { payload = { raw }; }
+
+      if (!up.ok || !payload?.secure_url) {
         return NextResponse.json(
-          { ok: false, error: `Upload failed (${r.status})`, details: text },
+          { ok: false, error: "Cloudinary upload failed", cloudinary: payload },
           { status: 502 }
         );
       }
-      attachmentUrls.push({ url: text.trim() }); // Airtable expects [{url}]
+
+      attachmentUrls.push({
+        url: String(payload.secure_url).trim(),
+        filename: f.name,
+      });
     }
 
-    // 2) إرسال لـ Airtable باستخدام Field IDs الصحيحة
     const baseId = process.env.AIRTABLE_BASE_ID!;
     const tableId = process.env.AIRTABLE_TABLE_ID!;
     const pat = process.env.AIRTABLE_PAT!;
@@ -54,56 +73,43 @@ export async function POST(req: NextRequest) {
     }
 
     const airtablePayload = {
-      typecast: true, // مهم مع single select بالعربي
+      typecast: true,
       records: [
         {
           fields: {
-            // clientName
-            fldCNBmHIHMz86S59: clientName,
-            // phone
-            fldiZFyxxoSDaXxaJ: phone,
-            // attachmentUrls (Attachment field)
-            fldFOLVVbt9X4TOH1: attachmentUrls,
-            // notes
-            fldmRbV8PxUvg5UIU: notes,
-            // service (Single select)
-            fld0IBGiqkjMiA5tM: service,
-            // language (Single select)
-            fldVHr9OPuAEYse97: language,
-            // deliveryDuration (Single select) ← هذا كان سبب الخطأ غالبًا
-            fldZBezqR7ALxDfcz: deliveryDuration,
-            // paymentMethod (Single select)
-            fldDtBfB3ELG9wqUO: paymentMethod,
-            // status (Single select)
-            fldnm3POukslNS1Rm: "جديدة",
+            "fldCNBmHIHMz86S59": clientName,        
+            "fldiZFyxxoSDaXxaJ": phone,             
+            "fldFOLVVbt9X4TOH1": attachmentUrls,    
+            "fldmRbV8PxUvg5UIU": notes,             
+            "fld0IBGiqkjMiA5tM": service,           
+            "fldVHr9OPuAEYse97": language,          
+            "fldZBezqR7ALxDfcz": deliveryDuration,  
+            "fldDtBfB3ELG9wqUO": paymentMethod,     
+            "fldnm3POukslNS1Rm": "جديدة",           
           },
         },
       ],
     };
 
-    const atRes = await fetch(`https://api.airtable.com/v0/${baseId}/${tableId}`, {
+    const at = await fetch(`https://api.airtable.com/v0/${baseId}/${tableId}`, {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${pat}`,
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
+      headers: { Authorization: `Bearer ${pat}`, "Content-Type": "application/json" },
       body: JSON.stringify(airtablePayload),
     });
 
-    const txt = await atRes.text();
-    let json: any = null;
-    try { json = JSON.parse(txt); } catch { json = { raw: txt }; }
+    const atText = await at.text();
+    let atJson: any; try { atJson = JSON.parse(atText); } catch { atJson = { raw: atText }; }
 
-    if (!atRes.ok) {
+    if (!at.ok) {
+      const errorMessage = atJson?.error?.message ? `Airtable Error: ${atJson.error.message}` : at.statusText;
       return NextResponse.json(
-        { ok: false, error: json?.error?.message || atRes.statusText, details: json },
-        { status: atRes.status }
+        { ok: false, error: errorMessage, details: atJson },
+        { status: at.status }
       );
     }
 
-    return NextResponse.json({ ok: true, airtable: json }, { status: 200 });
-  } catch (err: any) {
-    return NextResponse.json({ ok: false, error: err?.message || "Unknown error" }, { status: 500 });
+    return NextResponse.json({ ok: true, airtable: atJson }, { status: 200 });
+  } catch (e: any) {
+    return NextResponse.json({ ok: false, error: e?.message || "Unknown error" }, { status: 500 });
   }
 }

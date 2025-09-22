@@ -3,17 +3,28 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
     // Allow write access for any authenticated user.
-    // Security is maintained by the client generating unique, unguessable paths.
+    // Security is handled by using unique, unguessable paths for uploads on the client.
     match /tasks/{taskId}/{allPaths=**} {
       allow write: if request.auth != null;
 
-      // Restrict read access to authorized users of an *existing* task.
+      // Allow read access only if the user has access to the corresponding task document in Firestore.
       allow read: if request.auth != null && (
         exists(/databases/$(database)/documents/tasks/$(taskId)) && (
           let task = get(/databases/$(database)/documents/tasks/$(taskId)).data;
-          let uid = request.auth.uid;
-          uid == task.creator.uid ||
-          uid == task.assignees.moderatorId ||
-          uid == task.assignees.designerId ||
-          (uid in task.watchers) ||
-          get(/databases/$(database)/documents/users/$(uid)).data.role == 'admin
+          let userRole = get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+          
+          request.auth.uid == task.creator.uid ||
+          request.auth.uid == task.assignees.moderatorId ||
+          request.auth.uid == task.assignees.designerId ||
+          (request.auth.uid in task.watchers) ||
+          userRole == 'admin'
+        )
+      );
+    }
+    
+    // A more generic rule for any other paths if needed in the future
+    match /{allPaths=**} {
+        allow read, write: if request.auth != null;
+    }
+  }
+}
