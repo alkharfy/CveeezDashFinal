@@ -3,24 +3,21 @@
 
 import { useAuth } from '@/hooks/use-auth';
 import { useRouter } from 'next/navigation';
+import { useEffect } from 'react';
 
 export default function Home() {
   const { user, isLoading } = useAuth();
   const router = useRouter();
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <p>Loading...</p>
-      </div>
-    );
-  }
-
-  if (user) {
-    router.replace('/dashboard');
-  } else {
-    router.replace('/login');
-  }
+  useEffect(() => {
+    if (!isLoading) {
+      if (user) {
+        router.replace('/dashboard');
+      } else {
+        router.replace('/login');
+      }
+    }
+  }, [isLoading, user, router]);
 
   return (
      <div className="flex items-center justify-center min-h-screen">
