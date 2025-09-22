@@ -5,6 +5,10 @@ import { useRouter } from 'next/navigation';
 import { useForm, useFieldArray, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
+import { collection, addDoc, serverTimestamp, getDocs, query, where } from 'firebase/firestore';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { db, storage, auth } from '@/lib/firebase';
+import { useAuth } from '@/hooks/use-auth';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -20,6 +24,8 @@ import { useToast } from '@/hooks/use-toast';
 import {
   CloudUpload, Save, RotateCcw, Plus, Trash2, X,
 } from 'lucide-react';
+import type { User, UserRole } from '@/lib/types';
+
 
 const SERVICE_TYPES = [
   'سيرة ذاتية (ATS)',
@@ -115,10 +121,11 @@ const formSchema = z.object({
 
 type FormValues = z.infer<typeof formSchema>;
 
-type TeamUser = { uid: string; name?: string; email?: string };
+type TeamUser = { uid: string; displayName?: string; email?: string, role: UserRole };
 
 // ============== Component ==============
 export default function CreateTaskPage() {
+  const { user } = useAuth();
   const router = useRouter();
   const { toast } = useToast();
 
@@ -135,35 +142,21 @@ export default function CreateTaskPage() {
       whatsapp: '',
       address: '',
       education: '',
-
       skillsText: '',
       skillsList: [],
-
       experienceText: '',
       experienceList: [{
-        companyName: '',
-        jobTitle: '',
-        startMonth: '',
-        startYear: '',
-        endMonth: '',
-        endYear: '',
-        isCurrent: false,
-        notes: '',
+        companyName: '', jobTitle: '', startMonth: '', startYear: '', endMonth: '', endYear: '', isCurrent: false, notes: '',
       }],
-
       taskDate: defaultDate,
-
       services: [{ type: SERVICE_TYPES[0], language: LANGUAGES[0], delivery: DELIVERY_OPTIONS[3], notes: '' }],
-
       designerUid: '',
       moderatorUid: '',
-
       totalAmount: 0,
       paidAmount: 0,
       remaining: 0,
       paymentMethod: PAYMENT_METHODS[0],
       currency: 'EGP',
-
       notes: '',
     },
     mode: 'onBlur',
@@ -171,11 +164,9 @@ export default function CreateTaskPage() {
 
   const { control, watch, setValue, handleSubmit, reset, formState: { isSubmitting, errors } } = form;
 
-  // Arrays
   const servicesFA = useFieldArray({ control, name: 'services' });
   const expFA = useFieldArray({ control, name: 'experienceList' });
 
-  // المهارات (إدارة يدويًا)
   const skillsList = watch('skillsList');
   const [skillDraft, setSkillDraft] = React.useState('');
   const addSkill = () => {
@@ -188,7 +179,6 @@ export default function CreateTaskPage() {
     setValue('skillsList', skillsList.filter((_, i) => i !== idx), { shouldDirty: true });
   };
 
-  // احسب الباقي تلقائيًا
   const total = watch('totalAmount');
   const paid = watch('paidAmount');
   React.useEffect(() => {
@@ -196,74 +186,99 @@ export default function CreateTaskPage() {
     setValue('remaining', r, { shouldDirty: true });
   }, [total, paid, setValue]);
 
-  // جلب الفريق (اختياري): لو عندك API جاهز رجّع مصممين ومودريتورز حسب رول Firebase
   const [designers, setDesigners] = React.useState<TeamUser[]>([]);
   const [moderators, setModerators] = React.useState<TeamUser[]>([]);
   React.useEffect(() => {
-    // TODO: بدّل الروابط حسب API عندك أو استخدم Firebase Client SDK
-    // fetch('/api/team?role=designer').then(r=>r.json()).then(setDesigners).catch(()=>{});
-    // fetch('/api/team?role=moderator').then(r=>r.json()).then(setModerators).catch(()=>{});
-  }, []);
+    const fetchUsers = async () => {
+        try {
+            const usersRef = collection(db, 'users');
+            const designerQuery = query(usersRef, where('role', '==', 'designer'));
+            const moderatorQuery = query(usersRef, where('role', '==', 'moderator'));
 
-  // ============== Submit ==============
+            const designerSnapshot = await getDocs(designerQuery);
+            const designersData = designerSnapshot.docs.map(doc => ({ uid: doc.id, ...doc.data() } as TeamUser));
+            setDesigners(designersData);
+
+            const moderatorSnapshot = await getDocs(moderatorQuery);
+            const moderatorsData = moderatorSnapshot.docs.map(doc => ({ uid: doc.id, ...doc.data() } as TeamUser));
+            setModerators(moderatorsData);
+        } catch (error) {
+            console.error("Error fetching users:", error);
+            toast({
+                title: "Failed to load team members",
+                description: "Could not fetch designers and moderators.",
+                variant: "destructive"
+            });
+        }
+    };
+    fetchUsers();
+  }, [toast]);
+
+  async function uploadFile(file: File, taskId: string, category: string): Promise<string> {
+    const filePath = `tasks/${taskId}/${category}/${Date.now()}_${file.name}`;
+    const fileRef = ref(storage, filePath);
+    await uploadBytes(fileRef, file);
+    return getDownloadURL(fileRef);
+  }
+
   async function onSubmit(values: FormValues) {
-    const formData = new FormData();
-    // payload كـ JSON (كل الداتا النصية/القوائم)
-    const payload = {
-      clientName: values.clientName,
-      jobTitle: values.jobTitle,
-      phone: values.phone,
-      email: values.email,
-      whatsapp: values.whatsapp,
-      address: values.address,
-      education: values.education,
-
-      skillsText: values.skillsText,
-      skillsList: values.skillsList,
-
-      experienceText: values.experienceText,
-      experienceList: values.experienceList,
-
-      taskDate: values.taskDate,
-
-      services: values.services,
-
-      designerUid: values.designerUid,
-      moderatorUid: values.moderatorUid,
-
-      totalAmount: values.totalAmount,
-      paidAmount: values.paidAmount,
-      remaining: values.remaining,
-      paymentMethod: values.paymentMethod,
-      currency: values.currency,
-
-      notes: values.notes,
-      status: 'new',
-    };
-    formData.append('payload', JSON.stringify(payload));
-
-    // ملفات مصنّفة
-    const appendFiles = (fl?: FileList | null, key?: string) => {
-      if (!fl || !key) return;
-      Array.from(fl).forEach(file => formData.append(key, file));
-    };
-    appendFiles(values.cvOld as FileList, 'cvOld');
-    appendFiles(values.certificates as FileList, 'certificates');
-    appendFiles(values.images as FileList, 'images');
-    appendFiles(values.payment1 as FileList, 'payment1');
-    appendFiles(values.payment2 as FileList, 'payment2');
+    if (!user) {
+        toast({ title: 'Authentication Error', description: 'You must be logged in to create a task.', variant: 'destructive' });
+        return;
+    }
 
     try {
-      const res = await fetch('/api/create-task', { method: 'POST', body: formData });
-      const data = await res.json().catch(() => ({}));
+      const docRef = await addDoc(collection(db, "tasks"), {
+        title: `Task for ${values.clientName}`,
+        description: values.notes,
+        priority: 'medium',
+        status: 'new',
+        dueDate: null,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        creator: {
+          uid: user.uid,
+          name: user.displayName,
+          role: user.role,
+        },
+        assignees: {
+          designerId: values.designerUid,
+          moderatorId: values.moderatorUid,
+        },
+        client: {
+          name: values.clientName,
+          phone: values.phone,
+          email: values.email,
+        },
+        details: {
+          ...values,
+        },
+        attachments: [],
+      });
 
-      if (!res.ok || !data?.ok) {
-        throw new Error(data?.error || 'فشل في إنشاء المهمة.');
-      }
+      const taskId = docRef.id;
+      const attachmentUrls: { category: string, url: string, name: string }[] = [];
+
+      const uploadFilesForCategory = async (files: FileList | undefined | null, category: string) => {
+        if (!files) return;
+        for (const file of Array.from(files)) {
+          const url = await uploadFile(file, taskId, category);
+          attachmentUrls.push({ category, url, name: file.name });
+        }
+      };
+
+      await Promise.all([
+          uploadFilesForCategory(values.cvOld, 'old_cv'),
+          uploadFilesForCategory(values.certificates, 'certificates'),
+          uploadFilesForCategory(values.images, 'images'),
+          uploadFilesForCategory(values.payment1, 'payment1'),
+          uploadFilesForCategory(values.payment2, 'payment2'),
+      ]);
 
       toast({ title: 'نجاح!', description: 'تم إنشاء المهمة الجديدة بنجاح.' });
-      reset(); // افراغ النموذج
+      reset();
       router.push('/dashboard');
+
     } catch (err: any) {
       console.error(err);
       toast({
@@ -418,12 +433,15 @@ export default function CreateTaskPage() {
                         <FormField control={control} name={`experienceList.${index}.endMonth`} render={({ field }) => (
                           <FormItem>
                             <FormLabel>شهر النهاية</FormLabel>
-                            <Select onValueChange={field.onChange} defaultValue={field.value || ''}>
-                              <FormControl><SelectTrigger><SelectValue placeholder="—" /></SelectTrigger></FormControl>
-                              <SelectContent>
-                                <SelectItem value="">—</SelectItem>
-                                {MONTHS.map(m => <SelectItem key={m} value={m}>{m}</SelectItem>)}
-                              </SelectContent>
+                            <Select onValueChange={field.onChange} value={field.value || ''}>
+                                <FormControl>
+                                    <SelectTrigger>
+                                        <SelectValue placeholder="—" />
+                                    </SelectTrigger>
+                                </FormControl>
+                                <SelectContent>
+                                    {MONTHS.map(m => <SelectItem key={m} value={m}>{m}</SelectItem>)}
+                                </SelectContent>
                             </Select>
                             <FormMessage />
                           </FormItem>
@@ -473,14 +491,7 @@ export default function CreateTaskPage() {
                     type="button"
                     variant="outline"
                     onClick={() => expFA.append({
-                      companyName: '',
-                      jobTitle: '',
-                      startMonth: '',
-                      startYear: '',
-                      endMonth: '',
-                      endYear: '',
-                      isCurrent: false,
-                      notes: '',
+                      companyName: '', jobTitle: '', startMonth: '', startYear: '', endMonth: '', endYear: '', isCurrent: false, notes: '',
                     })}
                   >
                     <Plus className="mr-2 h-4 w-4" /> إضافة خبرة
@@ -568,57 +579,34 @@ export default function CreateTaskPage() {
               <Card className="border-dashed">
                 <CardHeader><CardTitle>👥 التعيين</CardTitle></CardHeader>
                 <CardContent className="grid md:grid-cols-2 gap-6">
-                  {/* المصمم */}
-                  {designers.length > 0 ? (
-                    <FormField control={control} name="designerUid" render={({ field }) => (
+                  <FormField control={control} name="designerUid" render={({ field }) => (
                       <FormItem>
                         <FormLabel>المصمم *</FormLabel>
                         <Select onValueChange={field.onChange} defaultValue={field.value}>
                           <FormControl><SelectTrigger><SelectValue placeholder="اختر المصمم" /></SelectTrigger></FormControl>
                           <SelectContent>
                             {designers.map(u => (
-                              <SelectItem key={u.uid} value={u.uid}>{u.name || u.email || u.uid}</SelectItem>
+                              <SelectItem key={u.uid} value={u.uid}>{u.displayName || u.email || u.uid}</SelectItem>
                             ))}
                           </SelectContent>
                         </Select>
                         <FormMessage />
                       </FormItem>
                     )} />
-                  ) : (
-                    <FormField control={control} name="designerUid" render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>المصمم (UID أو Email) *</FormLabel>
-                        <FormControl><Input placeholder="uid/email" {...field} /></FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )} />
-                  )}
-
-                  {/* المودريتور */}
-                  {moderators.length > 0 ? (
-                    <FormField control={control} name="moderatorUid" render={({ field }) => (
+                  <FormField control={control} name="moderatorUid" render={({ field }) => (
                       <FormItem>
                         <FormLabel>المودريتور *</FormLabel>
                         <Select onValueChange={field.onChange} defaultValue={field.value}>
                           <FormControl><SelectTrigger><SelectValue placeholder="اختر المودريتور" /></SelectTrigger></FormControl>
                           <SelectContent>
                             {moderators.map(u => (
-                              <SelectItem key={u.uid} value={u.uid}>{u.name || u.email || u.uid}</SelectItem>
+                              <SelectItem key={u.uid} value={u.uid}>{u.displayName || u.email || u.uid}</SelectItem>
                             ))}
                           </SelectContent>
                         </Select>
                         <FormMessage />
                       </FormItem>
                     )} />
-                  ) : (
-                    <FormField control={control} name="moderatorUid" render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>المودريتور (UID أو Email) *</FormLabel>
-                        <FormControl><Input placeholder="uid/email" {...field} /></FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )} />
-                  )}
                 </CardContent>
               </Card>
 
@@ -677,37 +665,31 @@ export default function CreateTaskPage() {
               <Card className="border-dashed">
                 <CardHeader><CardTitle>📎 المرفقات</CardTitle></CardHeader>
                 <CardContent className="grid md:grid-cols-2 gap-6">
-                  {([
-                    { name: 'cvOld', label: 'CV قديم' },
-                    { name: 'certificates', label: 'شهادات' },
-                    { name: 'images', label: 'صور' },
-                    { name: 'payment1', label: 'إيصال الدفع الأول' },
-                    { name: 'payment2', label: 'إيصال الدفع الثاني' },
-                  ] as const).map((f) => (
-                    <FormField
-                      key={f.name}
-                      control={control}
-                      name={f.name}
-                      render={({ field: { onChange, value, ...rest } }) => (
-                        <FormItem>
-                          <FormLabel>{f.label}</FormLabel>
-                          <FormControl>
-                            <div className="relative">
-                              <CloudUpload className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
-                              <Input
-                                type="file"
-                                multiple
-                                className="pl-10"
-                                {...rest}
-                                onChange={(e) => onChange(e.target.files)}
-                              />
-                            </div>
-                          </FormControl>
-                          <FormDescription>يمكنك رفع ملفات متعددة.</FormDescription>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
+                  {(['cvOld', 'certificates', 'images', 'payment1', 'payment2'] as const).map((fieldName) => (
+                      <FormField
+                          key={fieldName}
+                          control={control}
+                          name={fieldName}
+                          render={({ field: { onChange, value, ...rest } }) => (
+                              <FormItem>
+                                  <FormLabel>{fieldName.replace(/([A-Z])/g, ' $1')}</FormLabel>
+                                  <FormControl>
+                                      <div className="relative">
+                                          <CloudUpload className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
+                                          <Input
+                                              type="file"
+                                              multiple
+                                              className="pl-10"
+                                              {...rest}
+                                              onChange={(e) => onChange(e.target.files)}
+                                          />
+                                      </div>
+                                  </FormControl>
+                                  <FormDescription>يمكنك رفع ملفات متعددة.</FormDescription>
+                                  <FormMessage />
+                              </FormItem>
+                          )}
+                      />
                   ))}
                 </CardContent>
               </Card>

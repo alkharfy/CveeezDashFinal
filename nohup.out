@@ -71,3 +71,9 @@ Read more: https://nextjs.org/docs/app/api-reference/config/next-config-js/allow
  GET /login 200 in 5302ms
  ✓ Compiled in 5.6s (397 modules)
  GET /login 200 in 742ms
+ ✓ Compiled in 2.5s (397 modules)
+ ○ Compiling /_not-found ...
+ ✓ Compiled /_not-found in 5.1s (1067 modules)
+ GET /login 404 in 6108ms
+ GET /login 404 in 185ms
+ GET /login 404 in 1480ms
