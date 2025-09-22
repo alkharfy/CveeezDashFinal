@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import * as React from 'react';
@@ -7,6 +8,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useRouter } from 'next/navigation';
 import { Save, RotateCcw, Plus, Trash2, CloudUpload } from 'lucide-react';
+import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -20,6 +22,8 @@ import {
 } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/hooks/use-toast';
+import { db } from '@/lib/firebase';
+import { useAuth } from '@/hooks/use-auth';
 
 const SERVICE_TYPES = [
   'سيرة ذاتية (ATS)',
@@ -42,6 +46,9 @@ const PAYMENT_METHODS = [
   'لينك دفع كاشير',
   'تحويله بنكيه',
 ] as const;
+
+const MONTHS = ['يناير', 'فبراير', 'مارس', 'إبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+
 
 const normalizeDigits = (s: string) => {
   const ar = '٠١٢٣٤٥٦٧٨٩';
@@ -71,7 +78,6 @@ const experienceItemSchema = z.object({
   isCurrent: z.boolean().default(false),
   notes: z.string().optional(),
 }).refine((obj) => {
-  // لو حالي -> ممنوع نهاية
   if (obj.isCurrent) return !obj.endMonth && !obj.endYear;
   return true;
 }, { path: ['endMonth'], message: 'لو الخبرة حالية لا تُدخل تاريخ نهاية.' });
@@ -82,6 +88,8 @@ const serviceItemSchema = z.object({
   delivery: z.enum(DELIVERY_OPTIONS),
   notes: z.string().optional(),
 });
+
+const fileSchema = z.any().optional();
 
 const formSchema = z.object({
   // 1) بيانات العميل الأساسية
@@ -118,12 +126,11 @@ const formSchema = z.object({
   paymentMethod: z.enum(PAYMENT_METHODS).default('instapay'),
 
   // 5) المرفقات
-  // هنسجّل FileList في الفورم (عميل فقط)، والرفع هيتم في السيرفر
-  cvOld: z.any().optional(),
-  certificates: z.any().optional(),
-  images: z.any().optional(),
-  payment1: z.any().optional(),
-  payment2: z.any().optional(),
+  cvOld: fileSchema,
+  certificates: fileSchema,
+  images: fileSchema,
+  payment1: fileSchema,
+  payment2: fileSchema,
 
   // 6) ملاحظات عامة
   notes: z.string().trim().optional(),
@@ -137,6 +144,7 @@ type FormValues = z.infer<typeof formSchema>;
 export default function CreateTaskPage() {
   const { toast } = useToast();
   const router = useRouter();
+  const { user } = useAuth();
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
@@ -161,6 +169,11 @@ export default function CreateTaskPage() {
       currency: 'EGP',
       paymentMethod: 'instapay',
       notes: '',
+      cvOld: undefined,
+      certificates: undefined,
+      images: undefined,
+      payment1: undefined,
+      payment2: undefined,
     },
     mode: 'onChange',
   });
@@ -195,52 +208,96 @@ export default function CreateTaskPage() {
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   async function onSubmit(values: FormValues) {
-    try {
-      setIsSubmitting(true);
-      
-      const fd = new FormData();
-      
-      // Append all simple fields
-      fd.append('clientName', values.fullName);
-      fd.append('phone', values.phone);
-      fd.append('service', values.services.map(s => s.type).join(', '));
-      fd.append('language', values.services.map(s => s.language).join(', '));
-      fd.append('deliveryDuration', values.services.map(s => s.delivery).join(', '));
-      fd.append('paymentMethod', values.paymentMethod);
-      fd.append('notes', values.notes || '');
-
-      // Append files
-      const fileFields: Array<keyof FormValues> = ['cvOld', 'certificates', 'images', 'payment1', 'payment2'];
-      fileFields.forEach(fieldName => {
-        const fileList = values[fieldName] as FileList | undefined;
-        if (fileList) {
-          Array.from(fileList).forEach(file => {
-            fd.append('files', file);
-          });
-        }
-      });
-
-      const res = await fetch('/api/create-task', { method: 'POST', body: fd });
-      const data = await res.json();
-
-      if (!res.ok || !data?.ok) {
-        throw new Error(data?.error || 'فشل إنشاء المهمة.');
-      }
-
-      toast({ title: 'تم الحفظ', description: 'تم إنشاء المهمة وإرسالها إلى Airtable بنجاح.' });
-      form.reset();
-      router.push('/dashboard');
-    } catch (err: any) {
-      console.error(err);
-      toast({
-        title: 'خطأ',
-        description: err?.message || 'حدث خطأ غير متوقع.',
-        variant: 'destructive',
-      });
-    } finally {
-      setIsSubmitting(false);
+    if (!user) {
+        toast({ title: 'خطأ', description: 'يجب تسجيل الدخول لإنشاء مهمة.', variant: 'destructive' });
+        return;
     }
-  }
+    
+    setIsSubmitting(true);
+    try {
+        const { cvOld, certificates, images, payment1, payment2, ...details } = values;
+
+        // This is a simplified task object for Firestore
+        const docRef = await addDoc(collection(db, 'tasks'), {
+            title: `مهمة جديدة لـ ${values.fullName}`,
+            description: values.notes || '',
+            priority: 'medium', // Default priority
+            status: 'new', // Default status
+            dueDate: values.taskDate ? new Date(values.taskDate) : null,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+            creator: {
+                uid: user.uid,
+                name: user.displayName || 'Unknown',
+                role: user.role,
+            },
+            assignees: {
+                moderatorId: values.assignModerator,
+                designerId: values.assignDesigner,
+            },
+            client: {
+                name: values.fullName,
+                phone: values.phone,
+                email: values.email,
+            },
+            details: details, // Store the rest of the form data
+            // attachments will be handled separately after upload
+        });
+
+        const taskId = docRef.id;
+
+        // Create a FormData object to send to the Airtable/Cloudinary API route
+        const fd = new FormData();
+        fd.append('taskId', taskId); // Pass taskId to backend
+        fd.append('clientName', values.fullName);
+        fd.append('phone', values.phone);
+        fd.append('service', values.services.map(s => s.type).join(', '));
+        fd.append('language', values.services.map(s => s.language).join(', '));
+        fd.append('deliveryDuration', values.services.map(s => s.delivery).join(', '));
+        fd.append('paymentMethod', values.paymentMethod);
+        fd.append('notes', JSON.stringify({
+            general: values.notes,
+            education: values.education,
+            skills: values.skillsText,
+            experience: values.experienceText,
+        }));
+
+        // Append files
+        const fileFields: Array<keyof FormValues> = ['cvOld', 'certificates', 'images', 'payment1', 'payment2'];
+        fileFields.forEach(fieldName => {
+            const fileList = values[fieldName] as FileList | undefined;
+            if (fileList) {
+                Array.from(fileList).forEach(file => {
+                    // We append with a subfolder-like name to distinguish on the backend
+                    fd.append(`${String(fieldName)}`, file, file.name);
+                });
+            }
+        });
+
+
+        const res = await fetch('/api/create-task', { method: 'POST', body: fd });
+        const data = await res.json();
+
+        if (!res.ok || !data?.ok) {
+            throw new Error(data?.error || 'فشل إنشاء المهمة في Airtable.');
+        }
+
+        toast({ title: 'تم الحفظ', description: 'تم إنشاء المهمة بنجاح.' });
+        form.reset();
+        router.push('/dashboard');
+        
+    } catch (err: any) {
+        console.error('Submit Error:', err);
+        toast({
+            title: 'خطأ',
+            description: err?.message || 'حدث خطأ غير متوقع.',
+            variant: 'destructive',
+        });
+    } finally {
+        setIsSubmitting(false);
+    }
+}
+
 
   return (
     <div className="space-y-6">
@@ -258,22 +315,22 @@ export default function CreateTaskPage() {
                   <FormItem><FormLabel>الاسم الكامل *</FormLabel><FormControl><Input {...field} placeholder="مثال: محمد أحمد" /></FormControl><FormMessage /></FormItem>
                 )} />
                 <FormField name="jobTitle" control={form.control} render={({ field }) => (
-                  <FormItem><FormLabel>المسمى الوظيفي</FormLabel><FormControl><Input {...field} placeholder="مثال: مصمم جرافيك" /></FormControl><FormMessage /></FormItem>
+                  <FormItem><FormLabel>المسمى الوظيفي</FormLabel><FormControl><Input {...field} value={field.value ?? ''} placeholder="مثال: مصمم جرافيك" /></FormControl><FormMessage /></FormItem>
                 )} />
                 <FormField name="phone" control={form.control} render={({ field }) => (
                   <FormItem><FormLabel>رقم الهاتف *</FormLabel><FormControl><Input {...field} placeholder="01XXXXXXXXX" inputMode="tel" /></FormControl><FormMessage /></FormItem>
                 )} />
                 <FormField name="email" control={form.control} render={({ field }) => (
-                  <FormItem><FormLabel>البريد الإلكتروني</FormLabel><FormControl><Input {...field} type="email" placeholder="name@example.com" /></FormControl><FormMessage /></FormItem>
+                  <FormItem><FormLabel>البريد الإلكتروني</FormLabel><FormControl><Input {...field} value={field.value ?? ''} type="email" placeholder="name@example.com" /></FormControl><FormMessage /></FormItem>
                 )} />
                 <FormField name="whatsapp" control={form.control} render={({ field }) => (
-                  <FormItem><FormLabel>رقم الواتساب (اختياري)</FormLabel><FormControl><Input {...field} placeholder="01XXXXXXXXX" inputMode="tel" /></FormControl><FormMessage /></FormItem>
+                  <FormItem><FormLabel>رقم الواتساب (اختياري)</FormLabel><FormControl><Input {...field} value={field.value ?? ''} placeholder="01XXXXXXXXX" inputMode="tel" /></FormControl><FormMessage /></FormItem>
                 )} />
                 <FormField name="address" control={form.control} render={({ field }) => (
-                  <FormItem><FormLabel>العنوان</FormLabel><FormControl><Input {...field} placeholder="المدينة / الدولة" /></FormControl><FormMessage /></FormItem>
+                  <FormItem><FormLabel>العنوان</FormLabel><FormControl><Input {...field} value={field.value ?? ''} placeholder="المدينة / الدولة" /></FormControl><FormMessage /></FormItem>
                 )} />
                 <FormField name="education" control={form.control} render={({ field }) => (
-                  <FormItem className="md:col-span-2"><FormLabel>المؤهل التعليمي</FormLabel><FormControl><Input {...field} placeholder="مثال: بكالوريوس تجارة - 2020" /></FormControl><FormMessage /></FormItem>
+                  <FormItem className="md:col-span-2"><FormLabel>المؤهل التعليمي</FormLabel><FormControl><Input {...field} value={field.value ?? ''} placeholder="مثال: بكالوريوس تجارة - 2020" /></FormControl><FormMessage /></FormItem>
                 )} />
               </div>
 
@@ -284,7 +341,7 @@ export default function CreateTaskPage() {
                   <FormField name="skillsText" control={form.control} render={({ field }) => (
                     <FormItem>
                       <FormLabel>مهارات (نص حر)</FormLabel>
-                      <FormControl><Textarea {...field} placeholder="اكتب مهاراتك هنا..." className="resize-y" /></FormControl>
+                      <FormControl><Textarea {...field} value={field.value ?? ''} placeholder="اكتب مهاراتك هنا..." className="resize-y" /></FormControl>
                       <FormMessage />
                     </FormItem>
                   )} />
@@ -314,7 +371,7 @@ export default function CreateTaskPage() {
                   <FormField name="experienceText" control={form.control} render={({ field }) => (
                     <FormItem>
                       <FormLabel>نص حر</FormLabel>
-                      <FormControl><Textarea {...field} placeholder="لخص خبراتك هنا..." className="resize-y" /></FormControl>
+                      <FormControl><Textarea {...field} value={field.value ?? ''} placeholder="لخص خبراتك هنا..." className="resize-y" /></FormControl>
                       <FormMessage />
                     </FormItem>
                   )} />
@@ -330,19 +387,31 @@ export default function CreateTaskPage() {
                             <FormItem><FormLabel>المسمى الوظيفي *</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>
                           )} />
                           <FormField name={`experienceList.${index}.startMonth`} control={form.control} render={({ field }) => (
-                            <FormItem><FormLabel>شهر البداية *</FormLabel><FormControl><Input {...field} placeholder="MM" /></FormControl><FormMessage /></FormItem>
+                            <FormItem><FormLabel>شهر البداية *</FormLabel>
+                             <Select onValueChange={field.onChange} defaultValue={field.value}>
+                                <FormControl><SelectTrigger><SelectValue placeholder="اختر الشهر" /></SelectTrigger></FormControl>
+                                <SelectContent>{MONTHS.map((m) => (<SelectItem key={m} value={m}>{m}</SelectItem>))}</SelectContent>
+                              </Select>
+                            <FormMessage /></FormItem>
                           )} />
                           <FormField name={`experienceList.${index}.startYear`} control={form.control} render={({ field }) => (
                             <FormItem><FormLabel>سنة البداية *</FormLabel><FormControl><Input {...field} placeholder="YYYY" /></FormControl><FormMessage /></FormItem>
                           )} />
                           <FormField name={`experienceList.${index}.endMonth`} control={form.control} render={({ field }) => (
-                            <FormItem><FormLabel>شهر النهاية</FormLabel><FormControl><Input {...field} placeholder="MM" /></FormControl><FormMessage /></FormItem>
+                            <FormItem><FormLabel>شهر النهاية</FormLabel>
+                             <Select onValueChange={field.onChange} value={field.value}>
+                                <FormControl><SelectTrigger placeholder="اختر الشهر"><SelectValue placeholder="اختر الشهر" /></SelectTrigger></FormControl>
+                                <SelectContent>
+                                    {MONTHS.map((m) => (<SelectItem key={m} value={m}>{m}</SelectItem>))}
+                                </SelectContent>
+                              </Select>
+                            <FormMessage /></FormItem>
                           )} />
                           <FormField name={`experienceList.${index}.endYear`} control={form.control} render={({ field }) => (
-                            <FormItem><FormLabel>سنة النهاية</FormLabel><FormControl><Input {...field} placeholder="YYYY" /></FormControl><FormMessage /></FormItem>
+                            <FormItem><FormLabel>سنة النهاية</FormLabel><FormControl><Input {...field} value={field.value ?? ''} placeholder="YYYY" /></FormControl><FormMessage /></FormItem>
                           )} />
                           <FormField name={`experienceList.${index}.isCurrent`} control={form.control} render={({ field }) => (
-                            <FormItem className="flex items-center gap-2">
+                            <FormItem className="flex items-center gap-2 pt-8">
                               <FormControl>
                                 <Checkbox checked={field.value} onCheckedChange={(v) => field.onChange(!!v)} />
                               </FormControl>
@@ -353,7 +422,7 @@ export default function CreateTaskPage() {
                           <FormField name={`experienceList.${index}.notes`} control={form.control} render={({ field }) => (
                             <FormItem className="md:col-span-2">
                               <FormLabel>ملاحظات</FormLabel>
-                              <FormControl><Input {...field} placeholder="تفاصيل إضافية..." /></FormControl>
+                              <FormControl><Input {...field} value={field.value ?? ''} placeholder="تفاصيل إضافية..." /></FormControl>
                               <FormMessage />
                             </FormItem>
                           )} />
@@ -427,7 +496,7 @@ export default function CreateTaskPage() {
                       <FormField name={`services.${index}.notes`} control={form.control} render={({ field }) => (
                         <FormItem>
                           <FormLabel>ملاحظات الخدمة</FormLabel>
-                          <FormControl><Input {...field} placeholder="اختياري" /></FormControl>
+                          <FormControl><Input {...field} value={field.value ?? ''} placeholder="اختياري" /></FormControl>
                           <FormMessage />
                         </FormItem>
                       )} />
@@ -496,7 +565,7 @@ export default function CreateTaskPage() {
               <Card className="border-dashed">
                 <CardHeader><CardTitle>📎 المرفقات</CardTitle></CardHeader>
                 <CardContent className="grid md:grid-cols-2 gap-6">
-                  <FormField name="cvOld" control={form.control} render={({ field: { onChange, ...rest } }) => (
+                  <FormField name="cvOld" control={form.control} render={({ field: { onChange, value, ...rest } }) => (
                     <FormItem>
                       <FormLabel>CV قديم</FormLabel>
                       <FormControl>
@@ -509,7 +578,7 @@ export default function CreateTaskPage() {
                       <FormMessage />
                     </FormItem>
                   )} />
-                  <FormField name="certificates" control={form.control} render={({ field: { onChange, ...rest } }) => (
+                  <FormField name="certificates" control={form.control} render={({ field: { onChange, value, ...rest } }) => (
                     <FormItem>
                       <FormLabel>شهادات</FormLabel>
                       <FormControl>
@@ -521,7 +590,7 @@ export default function CreateTaskPage() {
                       <FormMessage />
                     </FormItem>
                   )} />
-                  <FormField name="images" control={form.control} render={({ field: { onChange, ...rest } }) => (
+                  <FormField name="images" control={form.control} render={({ field: { onChange, value, ...rest } }) => (
                     <FormItem>
                       <FormLabel>صور</FormLabel>
                       <FormControl>
@@ -533,25 +602,25 @@ export default function CreateTaskPage() {
                       <FormMessage />
                     </FormItem>
                   )} />
-                  <FormField name="payment1" control={form.control} render={({ field: { onChange, ...rest } }) => (
+                  <FormField name="payment1" control={form.control} render={({ field: { onChange, value, ...rest } }) => (
                     <FormItem>
                       <FormLabel>إيصال الدفع الأول</FormLabel>
                       <FormControl>
                         <div className="relative">
                           <CloudUpload className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
-                          <Input type="file" className="pl-10" {...rest} onChange={(e) => onChange(e.target.files)} />
+                          <Input type="file" multiple className="pl-10" {...rest} onChange={(e) => onChange(e.target.files)} />
                         </div>
                       </FormControl>
                       <FormMessage />
                     </FormItem>
                   )} />
-                  <FormField name="payment2" control={form.control} render={({ field: { onChange, ...rest } }) => (
+                  <FormField name="payment2" control={form.control} render={({ field: { onChange, value, ...rest } }) => (
                     <FormItem>
                       <FormLabel>إيصال الدفع الثاني</FormLabel>
                       <FormControl>
                         <div className="relative">
                           <CloudUpload className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
-                          <Input type="file" className="pl-10" {...rest} onChange={(e) => onChange(e.target.files)} />
+                          <Input type="file" multiple className="pl-10" {...rest} onChange={(e) => onChange(e.target.files)} />
                         </div>
                       </FormControl>
                       <FormMessage />
@@ -564,7 +633,7 @@ export default function CreateTaskPage() {
               <FormField name="notes" control={form.control} render={({ field }) => (
                 <FormItem>
                   <FormLabel>📝 ملاحظات عامة</FormLabel>
-                  <FormControl><Textarea {...field} placeholder="اكتب أي تفاصيل إضافية..." className="resize-y" /></FormControl>
+                  <FormControl><Textarea {...field} value={field.value ?? ''} placeholder="اكتب أي تفاصيل إضافية..." className="resize-y" /></FormControl>
                   <FormMessage />
                 </FormItem>
               )} />
