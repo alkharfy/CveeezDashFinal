@@ -1,3 +1,4 @@
+
 'use client';
 
 import * as React from 'react';
@@ -180,46 +181,37 @@ export default function CreateTaskPage() {
     try {
       const fd = new FormData();
       const fileFields = ['cvOld', 'certificates', 'images', 'payment1', 'payment2'] as const;
-      let totalFiles = 0;
   
-      // Append files
       fileFields.forEach(fieldName => {
         const fileList = values[fieldName];
         if (fileList) {
           for (let i = 0; i < fileList.length; i++) {
             fd.append(fieldName, fileList[i]);
-            totalFiles++;
           }
         }
       });
   
-      // Create a payload for all other data
       const payload: Record<string, any> = {};
       for (const key in values) {
         if (!fileFields.includes(key as any)) {
-          payload[key] = (values as any)[key];
+            const formKey = key as keyof FormValues;
+            payload[formKey] = values[formKey];
         }
       }
-  
-      // Serialize arrays into the payload
-      payload.services = JSON.stringify(values.services);
-      payload.skillsList = JSON.stringify(values.skillsList);
-      payload.experienceList = JSON.stringify(values.experienceList);
-  
-      // Append the payload as a single JSON string
       fd.append('payload', JSON.stringify(payload));
   
-      // Log for debugging
-      console.log('FormData prepared:', { payload: JSON.parse(fd.get('payload') as string), fileCount: totalFiles });
-  
-      const res = await fetch('/api/create-task', { method: 'POST', body: fd });
+      const res = await fetch('/api/create-task', {
+        method: 'POST',
+        body: fd,
+        credentials: 'include',
+      });
       const data = await res.json();
   
       if (!res.ok || !data?.ok) {
-        throw new Error(data?.error || 'فشل إنشاء المهمة في Airtable.');
+        throw new Error(data?.error || 'فشل إنشاء المهمة.');
       }
   
-      toast({ title: 'تم الحفظ', description: `تم إنشاء المهمة بنجاح، Airtable ID: ${data.airtableRecordIds.join(', ')}` });
+      toast({ title: 'تم الحفظ', description: 'تم إنشاء المهمة وإرسالها إلى Airtable بنجاح.' });
       form.reset();
   
     } catch (e: any) {
@@ -322,7 +314,7 @@ export default function CreateTaskPage() {
                             <FormItem><FormLabel>شهر النهاية</FormLabel>
                               <Select onValueChange={field.onChange} value={field.value || ''}>
                                 <FormControl><SelectTrigger><SelectValue placeholder="اختر الشهر" /></SelectTrigger></FormControl>
-                                <SelectContent>{MONTHS.map(m=><SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
+                                <SelectContent><SelectItem value="">-</SelectItem>{MONTHS.map(m=><SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
                               </Select>
                               <FormMessage />
                             </FormItem>
@@ -498,3 +490,5 @@ export default function CreateTaskPage() {
     </div>
   );
 }
+
+    
