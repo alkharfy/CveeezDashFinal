@@ -76,6 +76,21 @@ async function uploadGroup(entries: any[], folder: string) {
   return out;
 }
 
+const ARABIC_MONTHS: Record<string, number> = {
+  'يناير': 1, 'فبراير': 2, 'مارس': 3, 'إبريل': 4, 'مايو': 5, 'يونيو': 6, 
+  'يوليو': 7, 'أغسطس': 8, 'سبتمبر': 9, 'أكتوبر': 10, 'نوفمبر': 11, 'ديسمبر': 12
+};
+
+function buildDate(monthStr?: string, yearStr?: string): string | undefined {
+    if (!monthStr || !yearStr) return undefined;
+    const month = ARABIC_MONTHS[monthStr];
+    const year = parseInt(yearStr, 10);
+    if (!month || isNaN(year) || year < 1900 || year > 2100) return undefined;
+    // Return in YYYY-MM-DD format
+    return `${year}-${String(month).padStart(2, '0')}-01`;
+}
+
+
 /** ========= Main Handler ========= */
 
 export async function POST(req: Request) {
@@ -222,30 +237,29 @@ export async function POST(req: Request) {
     let experiencesSaved = 0;
     const experiences = getJSON('experiences');
     if (airtableTaskId && Array.isArray(experiences) && experiences.length > 0) {
-      const experienceRecords = experiences
-        .map((exp: any) => ({
-          fields: pickNonEmpty({
-            [AIRTABLE_EXPERIENCES_LINK_FIELD]: [airtableTaskId], // Link to the main task
-            CompanyName: exp.companyName,
-            JobTitle: exp.jobTitle,
-            StartMonth: exp.startMonth,
-            StartYear: exp.startYear ? Number(exp.startYear) : undefined,
-            EndMonth: exp.endMonth,
-            EndYear: exp.endYear ? Number(exp.endYear) : undefined,
-            IsCurrent: !!exp.isCurrent,
-            Notes: exp.notes,
-          }),
-        }))
-        // Filter out invalid records
-        .filter((rec) => rec.fields.CompanyName && rec.fields.JobTitle && rec.fields.StartMonth && rec.fields.StartYear);
+        const experienceRecords = experiences
+            .map((exp: any) => ({
+                fields: pickNonEmpty({
+                    [AIRTABLE_EXPERIENCES_LINK_FIELD]: [airtableTaskId],
+                    CompanyName: exp.companyName,
+                    JobTitle: exp.jobTitle,
+                    StartDate: buildDate(exp.startMonth, exp.startYear),
+                    EndDate: exp.isCurrent ? undefined : buildDate(exp.endMonth, exp.endYear),
+                    IsCurrent: !!exp.isCurrent,
+                    Notes: exp.notes,
+                }),
+            }))
+            .filter(rec =>
+                rec.fields.CompanyName &&
+                rec.fields.JobTitle &&
+                rec.fields.StartDate 
+            );
 
       if (experienceRecords.length > 0) {
         const airtableExpURL = `https://api.airtable.com/v0/${AIRTABLE_BASE_ID}/${encodeURIComponent(
           AIRTABLE_EXPERIENCES_TABLE_ID
         )}`;
         
-        // Airtable's create records endpoint can take up to 10 records at a time.
-        // We will batch them in chunks of 10.
         for (let i = 0; i < experienceRecords.length; i += 10) {
             const batch = experienceRecords.slice(i, i + 10);
             const expRes = await fetch(airtableExpURL, {
