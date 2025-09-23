@@ -216,7 +216,7 @@ export default function CreateTaskPage() {
         throw new Error(data?.error || 'فشل إنشاء المهمة.');
       }
   
-      toast({ title: 'تم الحفظ', description: 'تم إنشاء المهمة وإرسالها إلى Airtable بنجاح.' });
+      toast({ title: 'تم الحفظ', description: `تم إنشاء المهمة بنجاح. الخبرات المحفوظة: ${data.experiencesSaved}` });
       form.reset();
   
     } catch (e: any) {
@@ -495,5 +495,3 @@ export default function CreateTaskPage() {
     </div>
   );
 }
-
-    
