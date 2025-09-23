@@ -1,3 +1,4 @@
+
 // /home/user/studio/src/app/api/create-task/route.ts
 import { NextResponse } from 'next/server';
 
@@ -8,6 +9,7 @@ const AIRTABLE_TABLE_ID = process.env.AIRTABLE_TABLE_ID!;
 const AIRTABLE_EXPERIENCES_TABLE_ID = process.env.AIRTABLE_EXPERIENCES_TABLE_ID!;
 const AIRTABLE_ATTACHMENTS_FIELD =
   process.env.AIRTABLE_ATTACHMENTS_FIELD || 'attachmentUrls';
+const AIRTABLE_EXPERIENCES_LINK_FIELD = process.env.AIRTABLE_EXPERIENCES_LINK_FIELD!
 
 const CLOUDINARY_CLOUD_NAME = process.env.CLOUDINARY_CLOUD_NAME!;
 const CLOUDINARY_UPLOAD_PRESET =
@@ -22,6 +24,7 @@ function assertEnv() {
   if (!AIRTABLE_BASE_ID) miss.push('AIRTABLE_BASE_ID');
   if (!AIRTABLE_TABLE_ID) miss.push('AIRTABLE_TABLE_ID');
   if (!AIRTABLE_EXPERIENCES_TABLE_ID) miss.push('AIRTABLE_EXPERIENCES_TABLE_ID');
+  if (!AIRTABLE_EXPERIENCES_LINK_FIELD) miss.push('AIRTABLE_EXPERIENCES_LINK_FIELD');
   if (!CLOUDINARY_CLOUD_NAME) miss.push('CLOUDINARY_CLOUD_NAME');
   if (!CLOUDINARY_UPLOAD_PRESET) miss.push('CLOUDINARY_UPLOAD_PRESET');
   if (miss.length) {
@@ -109,7 +112,7 @@ export async function POST(req: Request) {
     /** ====== Base textual fields ====== */
     const fieldsRaw: Record<string, any> = {
       // name: prefer clientName, fallback to fullName
-      clientName: get('clientName') || get('fullName'),
+      clientName: get('fullName'),
 
       phone: get('phone'),
       whatsapp: get('whatsapp'),
@@ -120,8 +123,7 @@ export async function POST(req: Request) {
       notes: get('notes'),
       education: get('education'),
       skillsText: get('skillsText'),
-      experienceText: get('experienceText'), // Keep as legacy text dump
-
+      
       paymentMethod: get('paymentMethod'),
       currency: get('currency') || 'EGP',
       status: 'new',
@@ -130,7 +132,6 @@ export async function POST(req: Request) {
       assignDesigner: get('assignDesigner'),
       assignModerator: get('assignModerator'),
 
-      // amounts (Airtable يقبل رقم/نص؛ نحاول تحويل لأرقام لو موجود)
       totalAmount:
         get('totalAmount') !== '' ? Number(get('totalAmount')) : undefined,
       paidAmount:
@@ -140,14 +141,6 @@ export async function POST(req: Request) {
     /** ====== Handle Multiple Services (up to 5) ====== */
     const services = getJSON('services'); // Expects an array like [{type, language, delivery, notes}, ...]
     if (Array.isArray(services)) {
-      // Main service fields (legacy support, maps from the first service)
-      if (services[0]) {
-        fieldsRaw.service = services[0].type;
-        fieldsRaw.language = services[0].language;
-        fieldsRaw.deliveryDuration = services[0].delivery;
-      }
-
-      // Numbered service fields for Airtable
       services.slice(0, 5).forEach((service, index) => {
         const i = index + 1;
         fieldsRaw[`service${i}_type`] = service.type;
@@ -189,7 +182,6 @@ export async function POST(req: Request) {
         .filter(Boolean)
         .map((url) => ({ url: String(url) }));
     } else if (Array.isArray(payload?.attachments)) {
-      // JSON fallback: payload.attachments = ["https://...", ...]
       attachmentUrls = payload.attachments
         .filter((x: any) => typeof x === 'string' && x)
         .map((url: string) => ({ url }));
@@ -232,8 +224,8 @@ export async function POST(req: Request) {
     if (airtableTaskId && Array.isArray(experiences) && experiences.length > 0) {
       const experienceRecords = experiences
         .map((exp: any) => ({
-          fields: {
-            Task: [airtableTaskId], // Link to the main task
+          fields: pickNonEmpty({
+            [AIRTABLE_EXPERIENCES_LINK_FIELD]: [airtableTaskId], // Link to the main task
             CompanyName: exp.companyName,
             JobTitle: exp.jobTitle,
             StartMonth: exp.startMonth,
@@ -242,7 +234,7 @@ export async function POST(req: Request) {
             EndYear: exp.endYear ? Number(exp.endYear) : undefined,
             IsCurrent: !!exp.isCurrent,
             Notes: exp.notes,
-          },
+          }),
         }))
         // Filter out invalid records
         .filter((rec) => rec.fields.CompanyName && rec.fields.JobTitle && rec.fields.StartMonth && rec.fields.StartYear);
@@ -253,22 +245,24 @@ export async function POST(req: Request) {
         )}`;
         
         // Airtable's create records endpoint can take up to 10 records at a time.
-        // For simplicity, we send them all. In a real-world scenario with more than 10, we'd batch them.
-        const expRes = await fetch(airtableExpURL, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${AIRTABLE_TOKEN}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ records: experienceRecords.slice(0, 10), typecast: true }),
-        });
+        // We will batch them in chunks of 10.
+        for (let i = 0; i < experienceRecords.length; i += 10) {
+            const batch = experienceRecords.slice(i, i + 10);
+            const expRes = await fetch(airtableExpURL, {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${AIRTABLE_TOKEN}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({ records: batch, typecast: true }),
+            });
 
-        const expData = await expRes.json().catch(() => ({}));
-        if (expRes.ok && Array.isArray(expData.records)) {
-          experiencesSaved = expData.records.length;
-        } else {
-          // Log the error but don't fail the whole request
-          console.error('Failed to save some experiences:', expData);
+            const expData = await expRes.json().catch(() => ({}));
+            if (expRes.ok && Array.isArray(expData.records)) {
+              experiencesSaved += expData.records.length;
+            } else {
+              console.error('Failed to save some experiences:', expData);
+            }
         }
       }
     }
@@ -289,3 +283,5 @@ export async function POST(req: Request) {
     );
   }
 }
+
+    
