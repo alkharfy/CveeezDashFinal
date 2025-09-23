@@ -91,7 +91,7 @@ const schema = z.object({
   skillsList: z.array(z.string().min(1)).default([]),
 
   experienceText: z.string().optional(),
-  experienceList: z.array(experienceItemSchema).default([]),
+  experiences: z.array(experienceItemSchema).default([]),
 
   taskDate: z.string().min(1, 'تاريخ المهمة مطلوب'),
 
@@ -152,7 +152,7 @@ export default function CreateTaskPage() {
       skillsText: '',
       skillsList: [],
       experienceText: '',
-      experienceList: [],
+      experiences: [],
       taskDate: new Date().toISOString().slice(0,10),
       services: [{ type: 'سيرة ذاتية (ATS)', language: 'عربي', delivery: '24 ساعة', notes: '' }],
       assignDesigner: '',
@@ -165,7 +165,7 @@ export default function CreateTaskPage() {
     }
   });
 
-  const { fields: expFields, append: expAppend, remove: expRemove } = useFieldArray({ control: form.control, name: 'experienceList' });
+  const { fields: expFields, append: expAppend, remove: expRemove } = useFieldArray({ control: form.control, name: 'experiences' });
   const { fields: svcFields, append: svcAppend, remove: svcRemove } = useFieldArray({ control: form.control, name: 'services' });
   const { fields: skillFields, append: skillAppend, remove: skillRemove } = useFieldArray({ control: form.control, name: 'skillsList' });
 
@@ -197,7 +197,7 @@ export default function CreateTaskPage() {
       (Object.keys(values) as Array<keyof FormValues>).forEach((key) => {
         if (!fileFields.includes(key as any)) {
             const value = values[key];
-            if (key === 'services' || key === 'experienceList') {
+            if (key === 'services' || key === 'experiences') {
               fd.append(key, JSON.stringify(value));
             } else if (value !== undefined && value !== null) {
               fd.append(key, String(value));
@@ -297,13 +297,13 @@ export default function CreateTaskPage() {
                     {expFields.map((item, index)=>(
                       <div key={item.id} className="rounded-lg border p-4 space-y-4">
                         <div className="grid md:grid-cols-2 gap-4">
-                          <FormField name={`experienceList.${index}.companyName`} control={form.control} render={({ field }) => (
+                          <FormField name={`experiences.${index}.companyName`} control={form.control} render={({ field }) => (
                             <FormItem><FormLabel>اسم الشركة *</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>
                           )} />
-                          <FormField name={`experienceList.${index}.jobTitle`} control={form.control} render={({ field }) => (
+                          <FormField name={`experiences.${index}.jobTitle`} control={form.control} render={({ field }) => (
                             <FormItem><FormLabel>المسمى الوظيفي *</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>
                           )} />
-                          <FormField name={`experienceList.${index}.startMonth`} control={form.control} render={({ field }) => (
+                          <FormField name={`experiences.${index}.startMonth`} control={form.control} render={({ field }) => (
                             <FormItem><FormLabel>شهر البداية *</FormLabel>
                               <Select onValueChange={field.onChange} defaultValue={field.value}>
                                 <FormControl><SelectTrigger><SelectValue placeholder="اختر الشهر" /></SelectTrigger></FormControl>
@@ -312,10 +312,10 @@ export default function CreateTaskPage() {
                               <FormMessage />
                             </FormItem>
                           )} />
-                          <FormField name={`experienceList.${index}.startYear`} control={form.control} render={({ field }) => (
+                          <FormField name={`experiences.${index}.startYear`} control={form.control} render={({ field }) => (
                             <FormItem><FormLabel>سنة البداية *</FormLabel><FormControl><Input {...field} placeholder="YYYY" /></FormControl><FormMessage /></FormItem>
                           )} />
-                          <FormField name={`experienceList.${index}.endMonth`} control={form.control} render={({ field }) => (
+                          <FormField name={`experiences.${index}.endMonth`} control={form.control} render={({ field }) => (
                             <FormItem><FormLabel>شهر النهاية</FormLabel>
                               <Select onValueChange={field.onChange} value={field.value || ''}>
                                 <FormControl><SelectTrigger><SelectValue placeholder="اختياري" /></SelectTrigger></FormControl>
@@ -324,17 +324,17 @@ export default function CreateTaskPage() {
                               <FormMessage />
                             </FormItem>
                           )} />
-                          <FormField name={`experienceList.${index}.endYear`} control={form.control} render={({ field }) => (
+                          <FormField name={`experiences.${index}.endYear`} control={form.control} render={({ field }) => (
                             <FormItem><FormLabel>سنة النهاية</FormLabel><FormControl><Input {...field} placeholder="YYYY" /></FormControl><FormMessage /></FormItem>
                           )} />
-                          <FormField name={`experienceList.${index}.isCurrent`} control={form.control} render={({ field }) => (
+                          <FormField name={`experiences.${index}.isCurrent`} control={form.control} render={({ field }) => (
                             <FormItem className="flex items-center gap-2 pt-8">
                               <FormControl><Checkbox checked={field.value} onCheckedChange={v=>field.onChange(!!v)} /></FormControl>
                               <FormLabel>وظيفة حالية</FormLabel>
                               <FormMessage />
                             </FormItem>
                           )} />
-                          <FormField name={`experienceList.${index}.notes`} control={form.control} render={({ field }) => (
+                          <FormField name={`experiences.${index}.notes`} control={form.control} render={({ field }) => (
                             <FormItem className="md:col-span-2"><FormLabel>ملاحظات</FormLabel><FormControl><Input {...field} placeholder="تفاصيل إضافية..." /></FormControl><FormMessage /></FormItem>
                           )} />
                         </div>
@@ -495,3 +495,5 @@ export default function CreateTaskPage() {
     </div>
   );
 }
+
+    

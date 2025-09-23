@@ -220,7 +220,7 @@ export async function POST(req: Request) {
 
     /** ====== 2. Handle & Send Experiences to Airtable ====== */
     let experiencesSaved = 0;
-    const experiences = getJSON('experienceList');
+    const experiences = getJSON('experiences');
     if (airtableTaskId && Array.isArray(experiences) && experiences.length > 0) {
       const experienceRecords = experiences
         .map((exp: any) => ({
@@ -283,3 +283,5 @@ export async function POST(req: Request) {
     );
   }
 }
+
+    
